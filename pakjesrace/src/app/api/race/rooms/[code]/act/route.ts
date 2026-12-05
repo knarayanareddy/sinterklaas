@@ -26,7 +26,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ code: string }
   const player = isHost ? null : room.playerByToken(token);
   if (!isHost && !player) return Response.json({ error: "forbidden" }, { status: 403 });
 
-  const limits: Record<string, [number, number]> = { input: [90, 60], buy: [6, 2], events: [40, 20], ping: [10, 5] };
+  const limits: Record<string, [number, number]> = { input: [90, 60], buy: [6, 2], events: [40, 20], ping: [10, 5], solo: [90, 50] };
   const [cap, rate] = limits[type] ?? [20, 8];
   if (!reg.allow(`${room.code}:${token.slice(0, 12)}:${type}`, cap, rate, now)) return Response.json({ error: "rate_limited" }, { status: 429 });
 
@@ -49,6 +49,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ code: string }
       case "input": room.receiveInput(player.slot, body.s, now); break;
       case "ready": room.touchPlayer(player, now); out = { ok: room.ready(player.slot, body.v === true) }; break;
       case "profile": room.touchPlayer(player, now); out = { ok: room.setProfile(player.slot, { cls: body.cls, prank: body.prank }) }; break;
+      case "solo": out = { ok: room.soloInput(player.slot, body.kind, body.value, now) }; break;
       case "phrase": out = { ok: room.addCustomPhrase(player.slot, body.text) }; break;
       case "buy": out = room.buy(player.slot, body.kind, body.req, now, body.targetSlot) as unknown as Record<string, unknown>; break;
       default: out = { ok: false, error: "unknown_type" };

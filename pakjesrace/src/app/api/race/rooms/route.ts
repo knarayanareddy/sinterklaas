@@ -12,6 +12,7 @@ export async function POST(req: Request) {
   let body: Record<string, unknown> = {};
   try { body = await req.json(); } catch { /* empty body is fine */ }
   const made = reg.createRoom({
+    mode: body.mode === "solo" ? "solo" : "race",
     language: isLanguage(body.language) ? body.language : undefined,
     prankLevel: isPrankLevel(body.prankLevel) ? body.prankLevel : undefined,
   });
@@ -20,7 +21,7 @@ export async function POST(req: Request) {
   return Response.json({
     code: made.room.code,
     hostToken: made.room.hostToken,
-    joinUrl: `${info.baseUrl}/p/${made.room.code}`,
+    joinUrl: `${info.baseUrl}${made.room.mode === "solo" ? "/solo/p/" : "/p/"}${made.room.code}`,
     baseUrl: info.baseUrl,
     baseUrlSource: info.source,
     warnings: info.warnings,
