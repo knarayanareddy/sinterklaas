@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Pakjesrace lane</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0720; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: auto; }
+</style>
+</head>
+<body>
+<canvas id="c" width="960" height="540"></canvas>
+<!-- One lane of the shared-TV Pakjesrace. Embedded by /race/tv for each player. -->
+<script src="js/data.js"></script>
+<script src="js/racemap.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/art.js"></script>
+<script src="js/game.js"></script>
+<script src="js/race.js"></script>
+<script>
+  PG.race.boot(document.getElementById("c"));
+  // Standalone debug: /game/race.html?demo=1 plays with the keyboard.
+  if (/demo=1/.test(location.search)) {
+    PG.race.init({ lane: 0, name: "Demo", cls: "fietsenmaker", language: "spicy" });
+    PG.race.setPhase("playing");
+    const map = { ArrowLeft: "l", KeyA: "l", ArrowRight: "r", KeyD: "r" };
+    const st = PG.race.in; let jc = 0, ac = 0;
+    addEventListener("keydown", (e) => { if (map[e.code]) st[map[e.code]] = true; if (e.code === "Space" && !e.repeat) { st.jc = ++jc; st.jh = true; } if (e.code === "KeyJ" && !e.repeat) { st.ac = ++ac; } if (e.code === "KeyJ") st.ah = true; PG.race.lastIn = performance.now(); });
+    addEventListener("keyup", (e) => { if (map[e.code]) st[map[e.code]] = false; if (e.code === "Space") st.jh = false; if (e.code === "KeyJ") st.ah = false; PG.race.lastIn = performance.now(); });
+    setInterval(() => { PG.race.lastIn = performance.now(); }, 300);
+  }
+</script>
+</body>
+</html>
