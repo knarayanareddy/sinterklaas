@@ -241,7 +241,7 @@ export default function TvClient() {
         else if (best < 0.1) mood = "hub";
         else mood = "battle";
       }
-      PG.audio.playMusic(mood);
+      PG.audio.playRaceMusic(mood);
     }, 700);
     return () => clearInterval(iv);
   }, []);
@@ -254,7 +254,7 @@ export default function TvClient() {
   }, []);
   const unlockAudio = useCallback(() => {
     const A = PGx()?.audio; if (!A || audioOn) return;
-    A.init(); A.resume(); setAudioOn(true);
+    A.init(); A.resume(); A.playRaceMusic("hub"); setAudioOn(true);
     for (const el of lanes()) { try { (el?.contentWindow as any)?.PG?.audio?.resume?.(); } catch { /* ignore */ } }
   }, [audioOn, lanes]);
   useEffect(() => {
