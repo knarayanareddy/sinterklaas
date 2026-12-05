@@ -1,0 +1,13 @@
+# Render Blueprint: a single long-running Node service for the shared-TV race.
+services:
+  - type: web
+    name: pakjesrace
+    runtime: node
+    plan: free
+    rootDir: pakjesrace
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start -- -H 0.0.0.0 -p $PORT
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
