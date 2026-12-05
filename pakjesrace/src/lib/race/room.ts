@@ -478,8 +478,25 @@ export class RaceRoom {
     const def = POWERS[rawKind];
     if (this.phase !== "playing") return this.fail("not_playing", "The race is not running.");
     if (this.pause) return this.fail("paused", "The race is paused.");
-    if (p.finished) return this.fail("finished", "You finished! Finished players cannot send or receive pranks.");
     if (p.forfeited) return this.fail("forfeited", "You left the race.");
+    if (p.finished) {
+      if (def.kind !== "roast") return this.fail("finished", "You finished! Only free vocal roasts are available.");
+      const rivals = this.players.filter((x): x is PlayerRecord => !!x && x.slot !== p.slot);
+      if (targetSlot === undefined && rivals.length > 1) return this.fail("choose_target", "Choose a rival first.");
+      const v = targetSlot === undefined ? this.other(p.slot) : typeof targetSlot === "number" ? this.playerBySlot(targetSlot) : null;
+      if (!v || v.slot === p.slot) return this.fail("no_target", "Choose a rival, not yourself.");
+      if (v.finished) return this.fail("target_finished", `${v.name} already finished.`);
+      if (v.forfeited || !v.connected) return this.fail("target_away", `${v.name} is away.`);
+      if (this.effectivePrank(v) === "off") return this.fail("pranks_off", `${v.name} switched pranks off.`);
+      const line = pickRoast(this.language === "spicy", this.rng, this.lastRoast);
+      this.lastRoast = line.id;
+      const fxId = ++this.fxSeq;
+      // Voice and subtitles only: no lane effect, mana drain, shield consumption, score charge or gameplay cooldown.
+      this.emit("host", "fx", { id: fxId, kind: "roast", vocalOnly: true, to: v.slot, from: p.slot, lineId: line.id });
+      this.emit({ slot: v.slot }, "notice", { text: `${p.name} sent a vocal roast!`, tone: "bad" });
+      this.feed(`${p.name} → ${v.name}: vocal roast 🗣️`, "info");
+      return { ok: true, status: "applied", kind: "roast", balance: this.balance(p), fxId, line: line.nl, message: `Free vocal roast sent to ${v.name}!` };
+    }
     const readyIn = (p.readyAt[def.kind] ?? 0) - this.t;
     if (readyIn > 0) return this.fail("cooldown", `${def.nl} is recharging.`, readyIn);
     if (def.type === "sabotage") {

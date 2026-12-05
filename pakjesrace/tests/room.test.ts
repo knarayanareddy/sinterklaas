@@ -394,3 +394,25 @@ describe("four-player race", () => {
     f.setAlive(3,true); f.step(); expect(f.room.pause).toBeNull();
   });
 });
+
+describe("finish-line vocal roasts", () => {
+  it("lets a finisher repeat free vocal-only roasts without affecting gameplay or balances", () => {
+    const f = fixture(); f.start(); f.finish(0); f.room.drain();
+    const before = f.room.view(f.now()).players[1]!;
+    for (let i = 0; i < 10; i++) {
+      expect(f.room.buy(0, "roast", `finish-roast-${i}`, f.now())).toMatchObject({ok:true, status:"applied", balance:0});
+    }
+    const fx = f.room.drain().filter(e => e.type === "fx");
+    expect(fx).toHaveLength(10);
+    expect(fx.every(e => e.data.vocalOnly === true && e.data.to === 1 && e.data.manaDrain === undefined)).toBe(true);
+    expect(f.p(0).spent).toBe(0);
+    expect(f.room.view(f.now()).players[1]).toMatchObject({vitals:before.vitals, mercyMs:before.mercyMs, shieldMs:before.shieldMs});
+    for (const kind of ["slip", "gull", "bomb", "shield", "bell"]) expect(f.room.buy(0, kind, `no-${kind}-123`, f.now())).toMatchObject({ok:false, reason:"finished"});
+  });
+  it("respects prank opt-outs and does not target finished players", () => {
+    const f=fixture(); f.start(); f.finish(0);
+    f.room.setProfile(1, {prank:"off"});
+    expect(f.room.buy(0,"roast","roast-opt-out",f.now())).toMatchObject({ok:false, reason:"pranks_off"});
+    expect(f.room.buy(0,"roast","roast-self-123",f.now(),0)).toMatchObject({ok:false, reason:"no_target"});
+  });
+});

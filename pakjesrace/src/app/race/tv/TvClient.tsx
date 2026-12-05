@@ -161,9 +161,9 @@ export default function TvClient() {
           }
         },
         fx: (d: any) => {
-          lane(d.to)?.effect(d);
+          if (!d.vocalOnly) lane(d.to)?.effect(d);
           const PG = PGx();
-          if (!d.defence && !d.blocked) sabUntil.current = Date.now() + (d.telegraphMs || 0) + (d.durationMs || 0) + 1500;
+          if (!d.defence && !d.blocked && !d.vocalOnly) sabUntil.current = Date.now() + (d.telegraphMs || 0) + (d.durationMs || 0) + 1500;
           const map: Record<string, string> = { gull: "r_gull", slip: "r_slip", bomb: "r_bomb", shield: "r_shield", bell: "r_bell" };
           if (d.blocked) speak("r_blocked");
           else if (d.kind === "roast" && d.lineId) speak(d.lineId);
@@ -316,7 +316,7 @@ export default function TvClient() {
           <div className="mx-auto mt-3 max-w-[1920px] px-4"><RaceTrack view={view} /></div>
           <div className="mx-auto mt-2 flex max-w-[1920px] items-center gap-3 px-4 text-lg">
             <span className="rounded-lg bg-white/10 px-3 py-1 font-mono text-xl">⏱ {fmtTime(view.elapsedMs)}</span>
-            {view.graceLeftMs !== null && <span className="rounded-lg bg-amber-500/80 px-3 py-1 font-bold">⏳ Remaining runners have {fmtTime(view.graceLeftMs)} to finish. Finished players cannot prank.</span>}
+            {view.graceLeftMs !== null && <span className="rounded-lg bg-amber-500/80 px-3 py-1 font-bold">⏳ Remaining runners have {fmtTime(view.graceLeftMs)} to finish. Finishers can send free vocal roasts.</span>}
             <div className="flex flex-1 flex-wrap justify-end gap-2 overflow-hidden">
               {feed.slice(-3).map((f) => (<span key={f.id} className={`rounded-full px-3 py-1 text-base ${f.kind === "sabotage" ? "bg-red-600/70" : f.kind === "blocked" || f.kind === "defence" ? "bg-sky-600/70" : f.kind === "finish" || f.kind === "objective" ? "bg-emerald-600/70" : "bg-white/15"}`}>{f.text}</span>))}
             </div>
@@ -527,7 +527,7 @@ function Lobby(props: any) {
               <p>🌰 <b>Earn pepernoten:</b> pepernoot +{EARN.coin}, gift +{EARN.gift}, secret gift +{EARN.secret}, waffle iron +{EARN.wafel}, enemies +2 to +4, defuse a bomb +{EARN.defuse}, objectives +15 to +20.</p>
               <p>😈 <b>Spend them on mischief</b> (phone): every pepernoot spent is gone from your final score. Shields block pranks but cost too.</p>
               <p>🏁 <b>Finish bonus:</b> 1st +{RACE.FINISH_BONUS[0]}, 2nd +{RACE.FINISH_BONUS[1]}, 3rd +{RACE.FINISH_BONUS[2]}, 4th +{RACE.FINISH_BONUS[3]}. Not finished: up to +{RACE.DNF_PROGRESS_CREDIT} for distance run.</p>
-              <p>⚖️ <b>Fair play:</b> after the first finisher, the remaining players have {RACE.FINISH_GRACE_MS / 1000}s. Finished players cannot send or receive pranks. Knocked out = −{RACE.KO_PENALTY} 🌰 and a checkpoint respawn. 25% behind? Earn ×{RACE.CATCHUP_MULT}.</p>
+              <p>⚖️ <b>Fair play:</b> after the first finisher, the remaining players have {RACE.FINISH_GRACE_MS / 1000}s. Finished players can send free vocal roasts, but no gameplay sabotage. Knocked out = −{RACE.KO_PENALTY} 🌰 and a checkpoint respawn. 25% behind? Earn ×{RACE.CATCHUP_MULT}.</p>
               <p>📶 <b>Phone drops?</b> The race pauses {RACE.DISCONNECT_PAUSE_MS / 1000}s for them to come back, then their score is locked.</p>
               <p>🥇 <b>Winner = highest final score</b> = pepernoten left + finish bonus (+ distance credit).</p>
             </div>
