@@ -1,0 +1,185 @@
+@import "tailwindcss";
+
+:root {
+  --navy: #0b1530;
+  --navy-2: #14234d;
+  --red: #d92b25;
+  --red-dark: #8f1713;
+  --orange: #ff7a1a;
+  --cream: #fff4da;
+  --gold: #ffc83d;
+  --ink: #2a1a10;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  background: radial-gradient(1200px 700px at 70% -10%, #2a3d80 0%, var(--navy-2) 40%, var(--navy) 100%) fixed;
+  color: var(--cream);
+  font-family: ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@layer components {
+  .paper {
+    background: var(--cream);
+    color: var(--ink);
+    border-radius: 1.25rem;
+    box-shadow: 0 6px 0 rgba(0, 0, 0, 0.28);
+  }
+  .glass {
+    background: rgba(255, 244, 218, 0.08);
+    border: 1px solid rgba(255, 244, 218, 0.18);
+    border-radius: 1.25rem;
+    backdrop-filter: blur(6px);
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3 text-lg font-extrabold transition active:translate-y-1 disabled:cursor-not-allowed disabled:opacity-50;
+    box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35);
+  }
+  .btn:active {
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  }
+  .btn-red {
+    background: var(--red);
+    color: white;
+  }
+  .btn-red:hover:not(:disabled) {
+    background: #ee3a33;
+  }
+  .btn-gold {
+    background: var(--gold);
+    color: var(--ink);
+  }
+  .btn-gold:hover:not(:disabled) {
+    background: #ffd766;
+  }
+  .btn-ghost {
+    background: rgba(255, 244, 218, 0.12);
+    color: var(--cream);
+    box-shadow: none;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-bold;
+    background: rgba(255, 244, 218, 0.14);
+  }
+  .title-font {
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+  }
+}
+
+@keyframes fall {
+  0% {
+    transform: translateY(-10vh) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(110vh) rotate(360deg);
+    opacity: 0.2;
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes sail {
+  0% {
+    transform: translateX(-20%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px) rotate(-1deg);
+  }
+  40% {
+    transform: translateX(6px) rotate(1deg);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+@keyframes glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 200, 61, 0.7);
+  }
+  50% {
+    box-shadow: 0 0 0 14px rgba(255, 200, 61, 0);
+  }
+}
+
+.fall {
+  position: fixed;
+  top: 0;
+  pointer-events: none;
+  animation: fall linear infinite;
+  z-index: 0;
+}
+.pop {
+  animation: pop 0.45s ease-out both;
+}
+.wiggle {
+  animation: wiggle 1.2s ease-in-out infinite;
+}
+.bob {
+  animation: bob 2.4s ease-in-out infinite;
+}
+.shake {
+  animation: shake 0.5s ease-in-out;
+}
+.glow {
+  animation: glow 1.4s ease-out infinite;
+}
+.sail {
+  animation: sail 28s linear infinite;
+}
+
+textarea,
+input {
+  font-family: inherit;
+}
