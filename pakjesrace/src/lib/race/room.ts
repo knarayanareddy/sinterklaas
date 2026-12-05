@@ -113,6 +113,7 @@ export function sanitizeInput(raw: unknown): InputState | null {
 export class RaceRoom {
   code: string;
   hostToken: string;
+  mode: "race" | "solo";
   language: Language;
   prankLevel: PrankLevel;
   phase: Phase = "lobby";
@@ -142,9 +143,11 @@ export class RaceRoom {
   /** Called once when a match ends (registry persists it). */
   onEnded?: (room: RaceRoom, results: MatchResults) => void;
 
-  constructor(code: string, hostToken: string, opts: { now: number; rng?: () => number; language?: Language; prankLevel?: PrankLevel }) {
+  constructor(code: string, hostToken: string, opts: { now: number; rng?: () => number; language?: Language; prankLevel?: PrankLevel; mode?: "race" | "solo" }) {
     this.code = code;
     this.hostToken = hostToken;
+    this.mode = opts.mode ?? "race";
+    if (this.mode === "solo") this.playerLimit = 1;
     this.language = opts.language ?? "family";
     this.prankLevel = opts.prankLevel ?? "full";
     this.rng = opts.rng ?? Math.random;
@@ -175,6 +178,23 @@ export class RaceRoom {
   /** Called by the registry when a player's event stream closes: detect loss faster than the heartbeat timeout. */
   markStreamClosed(p: PlayerRecord, now: number) { p.lastSeen = Math.min(p.lastSeen, now - RACE.PRESENCE_TIMEOUT_MS + 2500); }
   markHostStreamClosed(now: number) { this.hostLastSeen = Math.min(this.hostLastSeen, now - RACE.PRESENCE_TIMEOUT_MS + 2500); }
+
+  soloInput(slot: number, kind: unknown, value: unknown, now: number): boolean {
+    if (this.mode !== "solo" || slot !== 0) return false;
+    const p = this.playerBySlot(slot); if (!p) return false;
+    this.touchPlayer(p, now);
+    if (kind === "held" && value && typeof value === "object") {
+      const v = value as Record<string, unknown>;
+      const keys = ["left", "right", "down", "jump", "attack"];
+      this.emit("host", "soloInput", { kind, value: Object.fromEntries(keys.map(k => [k, v[k] === true])) });
+      return true;
+    }
+    const actions = ["interact", "p1", "p2", "p3", "p4", "p5", "p6", "potion1", "potion2", "potion3", "pause", "resume", "new", "continue", "start", "class-bike", "class-wizard", "class-herring", "quests", "codex", "close", "settings", "help", "settings-back", "help-back", "class-back", "quit", "ending-continue", "ending-quit"];
+    if (kind === "tap" && typeof value === "string" && actions.includes(value)) {
+      this.emit("host", "soloInput", {kind, value}); return true;
+    }
+    return false;
+  }
 
   // ---------------------------------------------------------------- pairing
   join(rawName: unknown, rawCls: unknown, token: string | undefined, now: number):
@@ -606,7 +626,7 @@ export class RaceRoom {
         if (p && !p.connected && p.disconnectedAt !== null && now - p.disconnectedAt > RACE.LOBBY_SEAT_FREE_MS) { this.players[p.slot] = null; this.autoStartLeft = null; this.feed(`${p.name}'s seat was freed`, "info"); }
       }
       const ps = this.players.filter((p): p is PlayerRecord => !!p);
-      const go = ps.length === this.playerLimit && ps.every((p) => p.ready && p.connected) && this.hostConnected;
+      const go = this.mode === "race" && ps.length === this.playerLimit && ps.every((p) => p.ready && p.connected) && this.hostConnected;
       if (go) {
         this.autoStartLeft = this.autoStartLeft === null ? RACE.AUTO_START_MS : this.autoStartLeft - dt;
         this.dirty = true;
@@ -678,7 +698,7 @@ export class RaceRoom {
   view(now: number) {
     const left = (ts: number) => Math.max(0, Math.round(ts - this.t));
     return {
-      code: this.code, customPhrases: this.customPhrases, playerLimit: this.playerLimit, phase: this.phase, language: this.language, prankLevel: this.prankLevel, matchNo: this.matchNo, seed: this.seed,
+      code: this.code, mode: this.mode, customPhrases: this.customPhrases, playerLimit: this.playerLimit, phase: this.phase, language: this.language, prankLevel: this.prankLevel, matchNo: this.matchNo, seed: this.seed,
       elapsedMs: Math.round(this.t), capMs: RACE.MATCH_CAP_MS,
       practiceMs: this.phase === "practice" ? Math.max(0, Math.round(this.practiceLeft)) : null,
       countdownMs: this.phase === "countdown" ? Math.max(0, Math.round(this.countdownLeft)) : null,

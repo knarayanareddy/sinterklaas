@@ -16,7 +16,7 @@ export default function HomePage() {
             <p className="mt-2 text-white/90">Open this on the TV. Up to four friends scan the QR code and race through Amsterdam on a split screen, using their phones as controllers.</p>
             <p className="mt-3 font-bold text-amber-200">Start on the TV →</p>
           </Link>
-          <a href="/game/index.html" className="rounded-3xl bg-white/10 p-6 shadow-2xl ring-2 ring-white/20 transition hover:scale-[1.02]">
+          <a href="/solo" className="rounded-3xl bg-white/10 p-6 shadow-2xl ring-2 ring-white/20 transition hover:scale-[1.02]">
             <div className="text-5xl">🚲</div>
             <h2 className="mt-3 text-3xl font-black">Solo campaign &amp; arena</h2>
             <p className="mt-2 text-white/80">The original brawler: story mode, keyboard controls, plus the polling-based Pakjesjacht arena for 2–6 players.</p>

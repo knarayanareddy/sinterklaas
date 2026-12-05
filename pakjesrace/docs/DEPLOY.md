@@ -17,3 +17,9 @@ The shared-TV race requires a **single long-lived Node process** for its in-memo
 ## New race features
 
 After players are ready, each match starts with 35 seconds of playable practice, then resets every lane and begins the normal countdown. Practice pickups and progress do not count. During a race, the TV speaks encouragement every 30 seconds of unpaused play; family mode uses clean authored lines, while Amsterdams mode includes playful swearing and any custom phrases added in the lobby by the TV host or phones. Custom phrases are visible to all room participants, kept in room memory, and sent to OpenRouter when neural speech is enabled. They are not persisted in the server audio cache. Never enter secrets or personal details. The host can remove them. New Slakkenvloek costs 12 pepernoten and slows a rival to 50% speed for 5 seconds (mild prank mode scales duration down); normal prank restrictions and counters apply.
+
+### Solo adventure on a TV with a phone
+
+Open **Solo campaign & arena** on the TV, scan its QR code on one phone, and use the phone's buttons to start or continue the adventure and play. The original keyboard remains available. The phone reconnects with its saved pairing; use **New pairing** on the TV to replace it. The server needs a publicly reachable HTTPS URL (set `PUBLIC_BASE_URL` if automatic detection is wrong) and a single long-lived instance, just like Pakjesrace. Tap the game on the TV once to unlock audio. The Arena preview may not be reachable from a separate phone; use the deployed Render URL.
+
+The solo TV panel offers the same free OpenRouter model choices when `OPENROUTER_API_KEY` is configured on the server. Authored Dutch phrases are synthesized server-side; unsupported/dynamic dialogue and failures fall back to the browser voice. Voice and spicy-language settings inside the game still apply. Free models can be unavailable or rate limited.

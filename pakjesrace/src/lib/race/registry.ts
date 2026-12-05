@@ -47,7 +47,7 @@ class Registry {
     return ok;
   }
 
-  createRoom(opts: { language?: Language; prankLevel?: PrankLevel } = {}): { room: RaceRoom } | { error: "busy" } {
+  createRoom(opts: { language?: Language; prankLevel?: PrankLevel; mode?: "race" | "solo" } = {}): { room: RaceRoom } | { error: "busy" } {
     if (this.rooms.size >= MAX_ROOMS) return { error: "busy" };
     let code = "";
     do {
