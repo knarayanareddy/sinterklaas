@@ -59,7 +59,7 @@ ok(!JSON.stringify(host.snap).includes(hostToken) && !JSON.stringify(host.snap).
 ok((await fetch(`${BASE}/api/race/rooms/${code}/events?role=host&token=bad`)).headers.get("content-type").includes("event-stream"), "bad token stream is denied via a 'denied' event");
 
 await act(code, j0.body.token, "ready", { v: true }); await act(code, j1.body.token, "ready", { v: true });
-const cd = await host.waitFor("phase", (d) => d.phase === "countdown", 8000);
+const cd = await host.waitFor("phase", (d) => d.phase === "countdown", 45000);
 ok(cd.players.length === 2 && cd.seed > 0, "countdown starts automatically when both are ready");
 await host.waitFor("phase", (d) => d.phase === "playing", 8000);
 ok(true, "match goes live after the countdown");
@@ -114,7 +114,7 @@ await act(code, j1.body.token, "ready", { v: true });
 for (let i = 0; i < 60 && host.snap.phase !== "lobby"; i++) await sleep(50);
 const lobby = host.snap;
 ok(lobby.phase === "lobby" && lobby.players.filter(Boolean).every((p) => p.ready && p.balance === 0), "rematch: back to the lobby, ledgers reset, both ready");
-await host.waitFor("phase", (d) => d.phase === "countdown" && d.matchNo === 2, 8000); ok(true, "rematch auto-starts match #2");
+await host.waitFor("phase", (d) => d.phase === "practice" && d.matchNo === 2, 8000); ok(true, "rematch auto-starts match #2");
 
 Object.keys(beats).forEach(stopBeat); host.close(); p0.close(); p1b.close();
 console.log(fails ? `\nE2E FAILED (${fails})` : "\nE2E PASSED");

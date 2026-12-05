@@ -32,11 +32,13 @@ export async function POST(req: Request) {
     setTemporaryTtsKey(room.code, b.key);
     return Response.json({ configured: true, expiresInSeconds: 3600 }, { headers: { "Cache-Control": "no-store" } });
   }
+  const customText = typeof b.customText === "string" ? b.customText : undefined;
+  if (customText !== undefined && (token !== room.hostToken || room.language !== "spicy" || !room.customPhrases.includes(customText))) return new Response(null, { status: 403 });
   // Only the TV asks for voices in practice; still limit per token to stop loops.
   if (!reg.allow(`tts:${room.code}:${token.slice(0, 10)}`, 8, 8 / 20)) return new Response(null, { status: 429 });
-  const res = await synthesizeLine(room.code, String(b.lineId || "").slice(0, 24), room.language === "spicy", typeof b.model === "string" ? b.model : undefined, getTemporaryTtsKey(room.code), b.test === true);
+  const res = await synthesizeLine(room.code, String(b.lineId || "").slice(0, 24), room.language === "spicy", typeof b.model === "string" ? b.model : undefined, getTemporaryTtsKey(room.code), b.test === true, customText);
   if (!res.ok) return new Response(null, { status: res.status, headers: { "X-Tts-Reason": res.reason } });
   return new Response(new Uint8Array(res.bytes), {
-    headers: { "Content-Type": res.type, "Cache-Control": "private, max-age=3600", "X-Tts-Cached": res.cached ? "1" : "0" },
+    headers: { "Content-Type": res.type, "Cache-Control": customText ? "no-store" : "private, max-age=3600", "X-Tts-Cached": res.cached ? "1" : "0" },
   });
 }

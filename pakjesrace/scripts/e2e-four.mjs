@@ -21,7 +21,7 @@ try {
   assert.equal((await post(`/api/race/rooms/${code}/join`, {name:'Fifth',cls:'haring'})).status,409);
   beats=setInterval(()=>{void act(hostToken,'ping');for(const p of players) void act(p.token,'ping');},1000);
   for(const p of players) await act(p.token,'ready',{v:true});
-  await find('phase', d=>d.phase==='playing');
+  await find('phase', d=>d.phase==='playing', 50000);
   for(let i=0;i<4;i++) {await act(players[i].token,'input',{s:{r:true}}); await find('input',d=>d.slot===i && d.s.r);}
   await act(hostToken,'events',{list:Array.from({length:8},(_,i)=>({t:'earn',slot:0,src:'coin',idx:i}))});
   const bought=await act(players[0].token,'buy',{kind:'slip',req:'four-test-123',targetSlot:3}); assert.equal(bought.body.ok,true);
@@ -30,6 +30,6 @@ try {
   const results=await find('snapshot',d=>d.phase==='results');
   assert.deepEqual(results.results.players.map(p=>p.finishBonus),[60,35,20,10]);
   for(const p of players) await act(p.token,'ready',{v:true});
-  await find('phase',d=>d.phase==='countdown' && d.matchNo===2);
+  await find('phase',d=>d.phase==='practice' && d.matchNo===2);
   console.log('FOUR-PLAYER HTTP/SSE PASSED: four seats, four inputs, selected target, results and rematch');
 } finally { clearInterval(beats); abort.abort(); }

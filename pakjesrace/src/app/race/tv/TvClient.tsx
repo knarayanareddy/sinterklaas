@@ -88,6 +88,21 @@ export default function TvClient() {
     try { PG.tts?.speak(line.nl, line.role === "narrator" ? "henk" : line.role, 2); } catch { /* subtitles already shown */ }
   }, [showSub]);
 
+  // Custom phrases are room-scoped, only accepted in spicy mode, and sent to OpenRouter
+  // only if the host enabled neural speech. They are never written to the speech cache.
+  const speakCustom = useCallback(async (text: string) => {
+    showSub(text, "", "sint");
+    const PG = PGx(), s = sessionRef.current;
+    if (!PG?.audio || !s) return;
+    if (neuralRef.current && ttsRef.current?.configured) {
+      try {
+        const r = await fetch("/api/race/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({room:s.code, token:s.hostToken, customText:text, model:voiceModelRef.current}), signal:AbortSignal.timeout(20000) });
+        if (r.ok && r.status === 200 && await PG.audio.playVoiceBytes(await r.arrayBuffer())) return;
+      } catch { /* fall back */ }
+    }
+    try { PG.tts?.speak(text, "sint", 2); } catch { /* subtitles */ }
+  }, [showSub]);
+
   // ---------------------------------------------------------------- boot: scripts, mixer, room
   const createRoom = useCallback(async (): Promise<Session> => {
     const base = localStorage.getItem("race_base") || undefined;
@@ -139,19 +154,20 @@ export default function TvClient() {
         snapshot: (v: RoomView) => { viewRef.current = v; setView(v); },
         input: (d: any) => lane(d.slot)?.input(d.s),
         phase: (d: any) => {
-          if (d.phase === "countdown") {
+          if (d.phase === "practice" || d.phase === "countdown") {
             for (const p of d.players) {
               const r = lane(p.slot);
               if (!r) continue;
               r.init({ lane: p.slot, name: p.name, cls: p.cls, language: d.language, prank: p.prank });
-              r.onEvent = (e: any) => { queue.current.push(e); };
-              r.setPhase("countdown", { countdownMs: RACE.COUNTDOWN_MS });
+              r.onEvent = (e: any) => { if (viewRef.current?.phase === "playing") queue.current.push(e); };
+              r.setPhase(d.phase, { countdownMs: RACE.COUNTDOWN_MS });
             }
             for (const i of d.inputs ?? []) lane(i.slot)?.rebase(i.s);
             simMatch.current = d.matchNo;
             PGx().settings.spicy = d.language === "spicy";
             lastCountSec.current = -1;
-            speak("a_countdown");
+            queue.current = [];
+            if (d.phase === "countdown") speak("a_countdown");
           } else if (d.phase === "playing") {
             for (const i of d.inputs ?? []) lane(i.slot)?.rebase(i.s);
             for (const s of [0, 1, 2, 3]) lane(s)?.setPhase("playing", {});
@@ -160,11 +176,12 @@ export default function TvClient() {
             for (const s of [0, 1, 2, 3]) lane(s)?.setPhase("over", {});
           }
         },
+        encourage: (d: any) => { if (d.lineId) speak(d.lineId); else if (d.customText) speakCustom(d.customText); },
         fx: (d: any) => {
           if (!d.vocalOnly) lane(d.to)?.effect(d);
           const PG = PGx();
           if (!d.defence && !d.blocked && !d.vocalOnly) sabUntil.current = Date.now() + (d.telegraphMs || 0) + (d.durationMs || 0) + 1500;
-          const map: Record<string, string> = { gull: "r_gull", slip: "r_slip", bomb: "r_bomb", shield: "r_shield", bell: "r_bell" };
+          const map: Record<string, string> = { slow: "r_slip", gull: "r_gull", slip: "r_slip", bomb: "r_bomb", shield: "r_shield", bell: "r_bell" };
           if (d.blocked) speak("r_blocked");
           else if (d.kind === "roast" && d.lineId) speak(d.lineId);
           else if (map[d.kind]) speak(map[d.kind]);
@@ -177,7 +194,7 @@ export default function TvClient() {
       },
     });
     return () => st.close();
-  }, [session, lanes, speak]);
+  }, [session, lanes, speak, speakCustom]);
 
   // batch lane facts to the server; heartbeat so the server knows the TV is alive
   useEffect(() => {
@@ -197,7 +214,7 @@ export default function TvClient() {
     const names = view.players.map((p) => p?.name ?? "");
     const paused = !!view.pause;
     const pauseText = view.pause ? (view.pause.reason === "host" ? "TV reconnecting…" : `${names[view.pause.slot ?? 0]} is reconnecting… ${Math.ceil(view.pause.msLeft / 1000)}s`) : null;
-    const live = view.phase === "countdown" || view.phase === "playing";
+    const live = view.phase === "practice" || view.phase === "countdown" || view.phase === "playing";
     if (live && simMatch.current !== view.matchNo) {
       // The lanes were never initialised for this match (the TV page was reloaded mid-race): close it cleanly.
       if (abortedFor.current !== view.matchNo) { abortedFor.current = view.matchNo; act(session.code, session.hostToken, "abort"); }
@@ -233,7 +250,7 @@ export default function TvClient() {
       if (!PG?.audio || !v) return;
       let mood = "hub";
       if (v.phase === "results") mood = v.results?.draw ? "hub" : "party";
-      else if (v.phase === "playing" || v.phase === "countdown") {
+      else if (v.phase === "playing" || v.phase === "countdown" || v.phase === "practice") {
         const best = Math.max(...v.players.map((p) => p?.best ?? 0));
         const anyFin = v.players.some((p) => p?.finished);
         if (Date.now() < sabUntil.current) mood = "sabotage";
@@ -284,7 +301,7 @@ export default function TvClient() {
 
   // ---------------------------------------------------------------- render
   const phase = view?.phase ?? "lobby";
-  const inRace = phase === "countdown" || phase === "playing";
+  const inRace = phase === "practice" || phase === "countdown" || phase === "playing";
   const showLanes = inRace || phase === "results";
   const players = view?.players ?? [null, null, null, null];
   const playerLimit = view?.playerLimit ?? 2;
@@ -313,7 +330,7 @@ export default function TvClient() {
 
       {boot === "ready" && inRace && view && (
         <>
-          <div className="mx-auto mt-3 max-w-[1920px] px-4"><RaceTrack view={view} /></div>
+          <div className="mx-auto mt-3 max-w-[1920px] px-4">{view.phase === "practice" ? <div className="rounded-xl bg-violet-600 p-2 text-center text-xl font-bold">Practice: {Math.ceil((view.practiceMs ?? 0) / 1000)}s — test controls! Race resets at the countdown.</div> : <RaceTrack view={view} />}</div>
           <div className="mx-auto mt-2 flex max-w-[1920px] items-center gap-3 px-4 text-lg">
             <span className="rounded-lg bg-white/10 px-3 py-1 font-mono text-xl">⏱ {fmtTime(view.elapsedMs)}</span>
             {view.graceLeftMs !== null && <span className="rounded-lg bg-amber-500/80 px-3 py-1 font-bold">⏳ Remaining runners have {fmtTime(view.graceLeftMs)} to finish. Finishers can send free vocal roasts.</span>}
@@ -407,6 +424,7 @@ function RaceTrack({ view }: { view: RoomView }) {
 function Lobby(props: any) {
   const [keyDraft, setKeyDraft] = useState("");
   const [keyBusy, setKeyBusy] = useState(false);
+  const [phraseDraft, setPhraseDraft] = useState("");
   const saveKey = async (clear = false) => {
     setKeyBusy(true);
     try {
@@ -485,6 +503,10 @@ function Lobby(props: any) {
             <p className="mb-3 text-sm text-white/70">Choose player count before everyone joins. Remove occupied seats before lowering it.</p>
             <div className="mb-2 text-xl font-bold">🗣️ Language</div>
             <Seg value={view?.language ?? "family"} opts={[["family", "Familie (clean)"], ["spicy", "Amsterdams (spicy 🌶️)"]]} onChange={(v) => hostAct("settings", { language: v, prankLevel: view?.prankLevel })} />
+            <div className="mt-4 text-xl font-bold">🗣️ Custom encouragement</div>
+            <p className="text-sm text-white/70">Up to 10 phrases, 100 characters each. Spoken only in Amsterdams mode. Everyone in the room can see them; if neural voice is enabled they are sent to OpenRouter. Do not include secrets or personal data.</p>
+            <div className="mt-2 flex gap-2"><input maxLength={100} value={phraseDraft} onChange={(e) => setPhraseDraft(e.target.value)} className="min-w-0 flex-1 rounded bg-black/50 p-2" placeholder="A cheeky encouraging phrase" /><button onClick={() => { const text = phraseDraft.trim(); if (text && (view?.customPhrases?.length ?? 0) < 10) { hostAct("settings", {customPhrases:[...(view?.customPhrases ?? []), text]}); setPhraseDraft(""); } }} className="rounded bg-white/20 px-3">Add</button></div>
+            <div className="mt-2 text-sm">{(view?.customPhrases ?? []).map((text: string, i: number) => <div key={i} className="flex gap-2"><span className="flex-1 break-all">{text}</span><button onClick={() => hostAct("settings", {customPhrases:view.customPhrases.filter((_: string, j: number) => j !== i)})}>✕</button></div>)}</div>
             <div className="mb-2 mt-4 text-xl font-bold">😈 Pranks allowed</div>
             <Seg value={view?.prankLevel ?? "full"} opts={[["off", "Off"], ["mild", "Mild"], ["full", "Full"]]} onChange={(v) => hostAct("settings", { language: view?.language, prankLevel: v })} />
             <p className="mt-2 text-sm text-white/70">Each player can also lower pranks aimed at themselves on their phone. The gentlest setting wins.</p>
@@ -506,7 +528,7 @@ function Lobby(props: any) {
                 <button type="button" disabled={keyBusy || !keyDraft} onClick={() => saveKey()} className="rounded bg-white/20 px-3 py-1 disabled:opacity-50">Use key</button>
                 <button type="button" disabled={keyBusy} onClick={() => saveKey(true)} className="rounded bg-white/20 px-3 py-1">Remove</button>
               </div>
-              <p className="mt-1 text-xs text-white/70">Sent to this server over HTTPS; kept in server memory for up to one hour, never saved to the browser or disk. Anyone with the TV host session can use it.</p>
+              <p className="mt-1 text-xs text-white/70">Temporary demo key: kept in server memory for up to one hour. For a lasting key, set OPENROUTER_API_KEY in Render Environment; remove it there when finished. Anyone with the TV host session can use it.</p>
             </div>
             <label className="mt-2 block text-sm">Free voice model
               <select className="ml-2 rounded bg-slate-800 p-2" value={voiceModel} onChange={(e) => setVoiceModel(e.target.value)}>

@@ -77,8 +77,8 @@
     R.countdownMs = extra.countdownMs == null ? null : extra.countdownMs;
     R.pauseText = extra.pauseText || null;
     // a finished lane keeps simulating enemies/particles for atmosphere, but the hero is parked (see applyInput)
-    R.active = phase === "playing" && !extra.paused;
-    if (phase !== "playing" || extra.paused) { PG.keys = {}; }
+    R.active = (phase === "playing" || phase === "practice") && !extra.paused;
+    if ((phase !== "playing" && phase !== "practice") || extra.paused) { PG.keys = {}; }
   };
 
   // ---------------- input from the phone (via TV page) ----------------
@@ -177,7 +177,7 @@
       return;
     }
     const tele = (e.telegraphMs || 0) / 1000;
-    const labels = { gull: "🐦 MEEUWEN KOMEN!", slip: "🧊 GLADDE PLAS VOORUIT!", bomb: "📦 PAKKETBOM ONDERWEG!", roast: "🗣️ SINT HEEFT IETS TE ZEGGEN…" };
+    const labels = { gull: "🐦 MEEUWEN KOMEN!", slip: "🧊 GLADDE PLAS VOORUIT!", bomb: "📦 PAKKETBOM ONDERWEG!", slow: "🐌 SLAKKENVLOEK!", roast: "🗣️ SINT HEEFT IETS TE ZEGGEN…" };
     R.warn = { text: labels[e.kind] || "PRANK!", t: tele + 0.8 };
     PG.audio.sfx(e.kind === "bomb" ? "tick" : "punish", 0.6);
     PG.shake(2);
@@ -205,6 +205,9 @@
       if (!groundSpan(x) || !groundSpan(x + 130) || !groundSpan(x - 130)) x = cx + 90;
       R.bombs.push({ x, y: GY - 16, fuse: 3.0, tickAt: 3, id: "b" + (++R.bombSeq), dmg: mild ? 11 : 18 });
       PG.audio.sfx("tick", 0.8);
+    } else if (e.kind === "slow") {
+      P.fx.slow = Math.max(P.fx.slow || 0, (e.durationMs || 5000) / 1000);
+      PG.floater(P.x + 11, P.y - 20, "🐌 ½ speed", "#ffd23f", true);
     } else if (e.kind === "roast") {
       R.banner = { nl: e.lineNl || "", en: e.lineEn || "", t: 4.2 };
       P.mp = Math.max(0, P.mp - (e.manaDrain || 0));
