@@ -251,15 +251,16 @@ export default function Controller({ code }: { code: string }) {
   const cdLeft = (i: number) => Math.max(0, (v.cds[i] ?? 0) - sinceSnap);
   const whyNot = (k: PowerKind): string | null => {
     const d = POWERS[k];
-    if (me.finished) return "You finished 🏁";
-    if (me.cooldowns[k] > 0) return `⏱ ${Math.ceil(me.cooldowns[k] / 1000)}s`;
-    if (d.type === "sabotage" && me.prankCooldownMs > 0) return `⏱ ${Math.ceil(me.prankCooldownMs / 1000)}s`;
-    if (me.balance < d.cost) return `Need ${d.cost - me.balance} more 🌰`;
+    const freeRoast = me.finished && k === "roast";
+    if (me.finished && !freeRoast) return "You finished 🏁";
+    if (!freeRoast && me.cooldowns[k] > 0) return `⏱ ${Math.ceil(me.cooldowns[k] / 1000)}s`;
+    if (!freeRoast && d.type === "sabotage" && me.prankCooldownMs > 0) return `⏱ ${Math.ceil(me.prankCooldownMs / 1000)}s`;
+    if (!freeRoast && me.balance < d.cost) return `Need ${d.cost - me.balance} more 🌰`;
     if (d.type === "sabotage") {
       if (!rival) return rivals.length ? "Choose a rival" : "No rival";
       if (rival.finished) return "Rival finished";
       if (rival.effectivePrank === "off") return "Rival: pranks off";
-      if (rival.mercyMs > 0) return `Rival recovering ${Math.ceil(rival.mercyMs / 1000)}s`;
+      if (!freeRoast && rival.mercyMs > 0) return `Rival recovering ${Math.ceil(rival.mercyMs / 1000)}s`;
     }
     if (k === "shield" && me.shieldMs > 0) return "Already active";
     return null;
@@ -287,7 +288,7 @@ export default function Controller({ code }: { code: string }) {
             : (<><p className="text-8xl font-black text-amber-300">{Math.max(1, Math.ceil((view.countdownMs ?? 0) / 1000))}</p><p className="text-xl">Look at the TV!</p></>)}
         </div>
       )}
-      {me.finished && <div className="bg-emerald-600/80 py-1 text-center font-bold">🏁 Finished #{me.finishRank}! Your pepernoten are safe.{view.graceLeftMs != null ? ` (${fmtTime(view.graceLeftMs)} left for runners)` : ""}</div>}
+      {me.finished && <div className="bg-emerald-600/80 py-1 text-center font-bold">🏁 Finished #{me.finishRank}! Free vocal roasts are available in Mischief.{view.graceLeftMs != null ? ` (${fmtTime(view.graceLeftMs)} left for runners)` : ""}</div>}
       {rotateHint && <button onClick={() => setRotateHint(false)} className="hidden bg-sky-900/80 py-1 text-xs portrait:block">💡 Tip: turn your phone sideways for bigger buttons (tap to hide)</button>}
 
       <div className="flex min-h-0 flex-1 gap-2 p-2 portrait:flex-col landscape:flex-row">
@@ -316,9 +317,9 @@ export default function Controller({ code }: { code: string }) {
                   const d = POWERS[k], why = whyNot(k);
                   return (
                     <button key={k} disabled={!!why || !live || !!buying} onClick={() => buy(k)} className={`relative rounded-xl p-2 text-left ring-2 ${d.type === "defence" ? "bg-sky-800/60 ring-sky-400/50" : "bg-red-900/50 ring-red-400/40"} disabled:opacity-45`}>
-                      <div className="flex items-center justify-between"><span className="text-2xl">{d.icon}</span><span className="rounded-full bg-black/50 px-2 text-sm font-bold text-amber-300">🌰 {d.cost}</span></div>
+                      <div className="flex items-center justify-between"><span className="text-2xl">{d.icon}</span><span className="rounded-full bg-black/50 px-2 text-sm font-bold text-amber-300">{me.finished && k === "roast" ? "FREE" : `🌰 ${d.cost}`}</span></div>
                       <div className="text-sm font-bold leading-tight">{d.nl}</div><div className="text-[11px] leading-tight text-white/70">{d.en}</div>
-                      <div className="mt-0.5 text-[10px] leading-tight text-white/60">{d.blurb}</div>
+                      <div className="mt-0.5 text-[10px] leading-tight text-white/60">{me.finished && k === "roast" ? "Free vocal insult only; no mana drain." : d.blurb}</div>
                       {d.counter && <div className="text-[10px] leading-tight text-sky-200">Counter: {d.counter}</div>}
                       {why && <div className="absolute inset-x-0 bottom-0 rounded-b-xl bg-black/70 px-1 text-center text-[11px] font-bold text-amber-200">{why}</div>}
                       {buying === k && <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-black/60 text-lg">sending…</div>}
