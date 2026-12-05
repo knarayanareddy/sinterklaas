@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pakjesavond Pandemonium</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="c" width="960" height="540"></canvas>
+  <div id="ui">
+
+    <section class="screen" id="s-title">
+      <div class="logo">
+        <div class="logo-sub">🎅 Amsterdam &middot; Sinterklaas &middot; Chaos</div>
+        <div class="logo-a">Pakjesavond</div>
+        <div class="logo-b">PANDEMONIUM</div>
+      </div>
+      <div class="menu">
+        <button id="btn-new" class="btn big">▶ Nieuw avontuur</button>
+        <button id="btn-continue" class="btn big">⏩ Verder spelen</button>
+        <button id="btn-mp" class="btn big hot">🎁 Pakjesjacht (Multiplayer)</button>
+        <div class="row">
+          <button id="btn-settings" class="btn">⚙ Instellingen</button>
+          <button id="btn-help" class="btn">❓ Hoe te spelen</button>
+        </div>
+      </div>
+      <div class="foot">Dutch voices + swearing included &middot; spicy mode in settings &middot; best with sound ON 🔊</div>
+    </section>
+
+    <section class="screen" id="s-class">
+      <h2 id="class-title">Kies je held</h2>
+      <div id="class-cards"></div>
+      <div class="row center">
+        <label>Naam <input id="in-name" maxlength="14" placeholder="Jouw naam" autocomplete="off"></label>
+        <label id="diff-wrap">Moeilijkheid
+          <select id="sel-diff">
+            <option value="gezellig">Gezellig (cozy)</option>
+            <option value="normaal" selected>Normaal</option>
+            <option value="pittig">Pittig (hard)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row center">
+        <button id="btn-class-back" class="btn">← Terug</button>
+        <button id="btn-class-go" class="btn big hot">Start! 🚲</button>
+      </div>
+    </section>
+
+    <section class="screen" id="s-settings">
+      <h2>Instellingen</h2>
+      <div class="panel form">
+        <label class="chk"><input type="checkbox" id="set-spicy"> <b>Amsterdams (spicy)</b> &mdash; includes Dutch swearing &amp; savage roasts</label>
+        <label class="chk"><input type="checkbox" id="set-tts"> <b>Nederlandse stem</b> (text-to-speech)</label>
+        <div id="voice-status" class="small"></div>
+        <label>Muziek <input type="range" id="set-music" min="0" max="1" step="0.05"></label>
+        <label>Geluidseffecten <input type="range" id="set-sfx" min="0" max="1" step="0.05"></label>
+        <label>Moeilijkheid (solo)
+          <select id="set-diff"><option value="gezellig">Gezellig</option><option value="normaal">Normaal</option><option value="pittig">Pittig</option></select>
+        </label>
+        <button id="btn-tts-test" class="btn">🔊 Test: "Nou breekt mijn klomp!"</button>
+      </div>
+      <button id="btn-settings-back" class="btn big">Terug</button>
+    </section>
+
+    <section class="screen" id="s-help">
+      <h2>Hoe te spelen</h2>
+      <div class="panel help">
+        <table>
+          <tr><td>← → / A D</td><td>Lopen</td><td>Spatie / W / ↑</td><td>Springen (2x), ↓+Spatie = door platform</td></tr>
+          <tr><td>J / Ctrl</td><td>Basisaanval</td><td>1 – 5</td><td>Krachten: Pepernoot Storm, Fietsbel Dash, Stroopwafel Heal, Klompenstamp, Haringhaak</td></tr>
+          <tr><td>6</td><td>Ultimate (level 5)</td><td>7 8 9</td><td>Strafkaarten uitspelen (op rivalen / vijanden)</td></tr>
+          <tr><td>E</td><td>Praten / poort / zak pakken</td><td>Z X V</td><td>Stroopwafel / Chocomel / Pepernoten</td></tr>
+          <tr><td>Q C</td><td>Quests / Woordenboek</td><td>T</td><td>Roep een plagerij (multiplayer)</td></tr>
+          <tr><td>Tab</td><td>Scorebord (multiplayer)</td><td>M / Esc</td><td>Mute / Pauze</td></tr>
+        </table>
+        <p><b>Solo RPG:</b> Fietsendief Frits stal Sinterklaas' zak. Vecht door Centraal, de Grachtengordel en de Albert Cuypmarkt, versla de Meeuwenkoning en red de Pakjesboot.</p>
+        <p><b>Pakjesjacht (2&ndash;6 spelers):</b> verzamel pakjes, pak strafkaarten en laat je rivalen janken. Wie na 2,5 minuut de meeste pakjes heeft wint. Let op de kutfietsen!</p>
+      </div>
+      <button id="btn-help-back" class="btn big">Terug</button>
+    </section>
+
+    <section class="screen overlay" id="s-pause">
+      <h2>Pauze</h2>
+      <div class="menu">
+        <button id="btn-resume" class="btn big">▶ Doorgaan</button>
+        <button id="btn-pq" class="btn">📜 Quests</button>
+        <button id="btn-pc" class="btn">📖 Woordenboek</button>
+        <button id="btn-cloud" class="btn">☁ Opslaan in de cloud</button>
+        <button id="btn-ps" class="btn">⚙ Instellingen</button>
+        <button id="btn-quit" class="btn">🏠 Opslaan &amp; stoppen</button>
+      </div>
+    </section>
+
+    <section class="screen overlay" id="s-quests">
+      <h2>Quests</h2>
+      <div class="panel list" id="quest-list"></div>
+      <button class="btn big" data-close>Sluiten</button>
+    </section>
+
+    <section class="screen overlay" id="s-codex">
+      <h2>Woordenboek <span id="codex-count" class="small"></span></h2>
+      <div class="panel list" id="codex-list"></div>
+      <button class="btn big" data-close>Sluiten</button>
+    </section>
+
+    <section class="screen overlay" id="s-shop">
+      <h2>Pepijn's Pakjeskraam <span id="shop-gold" class="gold"></span></h2>
+      <div class="panel list" id="shop-list"></div>
+      <button class="btn big" data-close>Sluiten</button>
+    </section>
+
+    <section class="screen overlay" id="s-ending">
+      <h1>🎉 Hoera! Sinterklaas is gered! 🎉</h1>
+      <div class="panel" id="ending-body"></div>
+      <div class="row center">
+        <button id="btn-ending-cont" class="btn big">Verder spelen</button>
+        <button id="btn-ending-quit" class="btn big hot">Naar titelscherm</button>
+      </div>
+    </section>
+
+    <section class="screen" id="s-lobby">
+      <h2>🎁 Pakjesjacht</h2>
+      <div id="lob-entry" class="panel center">
+        <p>Speel met vrienden: maak een kamer en deel de code, of voer een code in.</p>
+        <div class="row center"><button id="btn-create" class="btn big hot">Maak kamer</button></div>
+        <div class="row center">
+          <input id="in-code" maxlength="4" placeholder="CODE" autocomplete="off">
+          <button id="btn-join" class="btn big">Join</button>
+        </div>
+        <div id="lob-error" class="error"></div>
+        <button id="btn-lob-back" class="btn">← Terug</button>
+      </div>
+      <div id="lob-room" class="panel center" style="display:none">
+        <div class="small">Kamercode &mdash; deel deze met je vrienden</div>
+        <div id="room-code" class="roomcode">----</div>
+        <div id="room-players"></div>
+        <div id="lob-wait" class="small"></div>
+        <div class="row center">
+          <button id="btn-start" class="btn big hot">Start de jacht!</button>
+          <button id="btn-leave" class="btn">Verlaat kamer</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen overlay" id="s-results">
+      <h1 id="res-title">Einde!</h1>
+      <div class="panel" id="res-body"></div>
+      <div class="row center">
+        <button id="btn-rematch" class="btn big hot">Nog een keer!</button>
+        <button id="btn-res-leave" class="btn big">Verlaat</button>
+      </div>
+    </section>
+
+    <section class="screen overlay" id="s-leave">
+      <h2>Pakjesjacht verlaten?</h2>
+      <div class="row center">
+        <button id="btn-leave-no" class="btn big">Blijven</button>
+        <button id="btn-leave-yes" class="btn big hot">Verlaat</button>
+      </div>
+    </section>
+
+    <div id="dialog" class="dialog">
+      <div id="dlg-name"></div>
+      <div id="dlg-nl"></div>
+      <div id="dlg-en"></div>
+      <div class="dlg-hint">[E] / [Spatie] verder</div>
+    </div>
+    <div id="caption"><div id="cap-who"></div><div id="cap-nl"></div><div id="cap-en"></div></div>
+    <div id="bigmsg"></div>
+    <div id="toasts"></div>
+  </div>
+</div>
+<script src="js/data.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/art.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/arena.js"></script>
+<script>PG.boot();</script>
+</body>
+</html>
