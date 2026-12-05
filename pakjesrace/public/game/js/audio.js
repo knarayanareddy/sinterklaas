@@ -53,6 +53,37 @@
   };
   A.toggleMute = () => { A.muted = !A.muted; if (master) master.gain.value = A.muted ? 0 : 1; if (A.muted && window.speechSynthesis) speechSynthesis.cancel(); return A.muted; };
 
+  // The shared-TV race uses the user's Suno track through the same music bus.
+  // Keep the procedural score for the solo game and as a fallback if playback fails.
+  let raceAudio = null, raceAudioFailed = false, raceAudioPending = false;
+  A.playRaceMusic = function (fallbackMood) {
+    if (!ctx) return;
+    if (raceAudioFailed) { A.playMusic(fallbackMood || "hub"); return; }
+    try {
+      if (!raceAudio) {
+        raceAudio = new Audio("/game/pakjesrace-suno.m4a");
+        raceAudio.loop = true;
+        raceAudio.preload = "auto";
+        ctx.createMediaElementSource(raceAudio).connect(musicBus);
+        raceAudio.addEventListener("error", () => { raceAudioFailed = true; raceAudioPending = false; A.playMusic(fallbackMood || "hub"); });
+      }
+      if (raceAudio.paused && !raceAudioPending) {
+        raceAudioPending = true;
+        const result = raceAudio.play();
+        Promise.resolve(result).then(() => {
+          raceAudioPending = false;
+          if (cur) A.stopMusic();
+          A.track = "suno-race";
+        }).catch((err) => {
+          raceAudioPending = false;
+          // A later user gesture may unblock autoplay; permanent decoding errors use the synth.
+          if (!err || err.name !== "NotAllowedError") raceAudioFailed = true;
+          A.playMusic(fallbackMood || "hub");
+        });
+      }
+    } catch (err) { raceAudioFailed = true; A.playMusic(fallbackMood || "hub"); }
+  };
+
   // ---------- synth primitives ----------
   function tone(bus, type, f, t, dur, vol, o) {
     o = o || {};
