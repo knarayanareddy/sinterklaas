@@ -22,7 +22,7 @@ import {
 } from "./config";
 import { pickRoast } from "./lines";
 
-export type Phase = "lobby" | "countdown" | "playing" | "results";
+export type Phase = "lobby" | "practice" | "countdown" | "playing" | "results";
 
 export interface InputState {
   l: boolean; r: boolean; jh: boolean; ah: boolean;
@@ -118,6 +118,9 @@ export class RaceRoom {
   phase: Phase = "lobby";
   t = 0; // play time (ms)
   countdownLeft = 0;
+  practiceLeft = 0;
+  customPhrases: string[] = [];
+  private nextEncouragement = RACE.ENCOURAGEMENT_MS;
   autoStartLeft: number | null = null;
   players: (PlayerRecord | null)[] = Array(RACE.MAX_PLAYERS).fill(null);
   playerLimit = 2;
@@ -163,7 +166,7 @@ export class RaceRoom {
     for (const p of this.players) if (p && p.token === token) return p;
     return null;
   }
-  isLive() { return this.phase === "countdown" || this.phase === "playing"; }
+  isLive() { return this.phase === "practice" || this.phase === "countdown" || this.phase === "playing"; }
   touchHost(now: number) { this.hostLastSeen = now; this.lastActivity = now; if (!this.hostConnected) { this.hostConnected = true; this.dirty = true; } }
   touchPlayer(p: PlayerRecord, now: number) {
     p.lastSeen = now; this.lastActivity = now;
@@ -219,12 +222,16 @@ export class RaceRoom {
     return true;
   }
 
-  setHostSettings(s: { language?: unknown; prankLevel?: unknown; playerLimit?: unknown }): boolean {
+  setHostSettings(s: { language?: unknown; prankLevel?: unknown; playerLimit?: unknown; customPhrases?: unknown }): boolean {
     if (this.phase !== "lobby") return false;
     if (s.playerLimit !== undefined) {
       const n = Number(s.playerLimit);
       if (!Number.isInteger(n) || n < 2 || n > RACE.MAX_PLAYERS || this.players.slice(n).some(Boolean)) return false;
       this.playerLimit = n; this.autoStartLeft = null;
+    }
+    if (s.customPhrases !== undefined) {
+      if (!Array.isArray(s.customPhrases) || s.customPhrases.length > 10 || s.customPhrases.some((p) => typeof p !== "string" || p.length > 100)) return false;
+      this.customPhrases = s.customPhrases.map((p: string) => p.replace(/[\x00-\x1f\x7f]/g, " ").trim()).filter(Boolean);
     }
     if (isLanguage(s.language)) this.language = s.language;
     if (isPrankLevel(s.prankLevel)) this.prankLevel = s.prankLevel;
@@ -239,6 +246,13 @@ export class RaceRoom {
     if (isClass(s.cls) && this.phase === "lobby") { p.cls = s.cls; p.ready = false; this.autoStartLeft = null; }
     this.dirty = true;
     return true;
+  }
+
+  addCustomPhrase(slot: number, raw: unknown): boolean {
+    if (this.phase !== "lobby" || !this.playerBySlot(slot) || typeof raw !== "string" || raw.length > 100 || this.customPhrases.length >= 10) return false;
+    const text = raw.replace(/[\x00-\x1f\x7f]/g, " ").trim();
+    if (!text || this.customPhrases.includes(text)) return false;
+    this.customPhrases.push(text); this.dirty = true; return true;
   }
 
   /** Lobby: toggles "ready". Results: toggles the rematch vote. */
@@ -279,12 +293,15 @@ export class RaceRoom {
     this.seed = Math.floor(this.rng() * 2 ** 31);
     this.t = 0; this.countdownLeft = RACE.COUNTDOWN_MS; this.pause = null; this.firstFinishT = null; this.results = null; this.autoStartLeft = null;
     for (const p of ps) { p.ready = false; p.rematch = false; }
-    this.phase = "countdown";
-    this.emit("all", "phase", {
-      phase: "countdown", matchNo: this.matchNo, inputs: this.inputsSnapshot(), seed: this.seed, language: this.language, prankLevel: this.prankLevel,
-      players: ps.map((p) => ({ slot: p.slot, name: p.name, cls: p.cls, prank: this.effectivePrank(p) })),
-    });
+    this.practiceLeft = RACE.PRACTICE_MS; this.nextEncouragement = RACE.ENCOURAGEMENT_MS;
+    this.phase = "practice";
+    this.emitPhase("practice");
     this.dirty = true;
+  }
+
+  private emitPhase(phase: "practice" | "countdown") {
+    this.emit("all", "phase", { phase, matchNo: this.matchNo, inputs: this.inputsSnapshot(), seed: this.seed, language: this.language, prankLevel: this.prankLevel,
+      players: this.players.filter((p): p is PlayerRecord => !!p).map((p) => ({ slot: p.slot, name: p.name, cls: p.cls, prank: this.effectivePrank(p) })) });
   }
 
   /** Current tap counters of both phones: the TV rebases on these so stale taps never fire at GO. */
@@ -348,7 +365,7 @@ export class RaceRoom {
     this.touchPlayer(p, now);
     p.lastInputWall = now;
     p.input = s;
-    if (this.phase !== "playing" || p.finished || p.forfeited) return null;
+    if ((this.phase !== "playing" && this.phase !== "practice") || this.pause || p.finished || p.forfeited) return null;
     this.emit("host", "input", { slot, s });
     return s;
   }
@@ -618,6 +635,14 @@ export class RaceRoom {
     }
     if (this.pause) { this.dirty = true; return; }
 
+    if (this.phase === "practice") {
+      this.practiceLeft -= dt; this.dirty = true;
+      if (this.practiceLeft <= 0) {
+        this.phase = "countdown"; this.countdownLeft = RACE.COUNTDOWN_MS;
+        this.emitPhase("countdown");
+      }
+      return;
+    }
     if (this.phase === "countdown") {
       this.countdownLeft -= dt;
       this.dirty = true;
@@ -626,6 +651,13 @@ export class RaceRoom {
     }
     // playing
     this.t += dt;
+    if (this.t >= this.nextEncouragement) {
+      this.nextEncouragement += RACE.ENCOURAGEMENT_MS;
+      const ids = this.language === "spicy" ? ["enc_spicy_1", "enc_spicy_2", "enc_spicy_3"] : ["enc_clean_1", "enc_clean_2"];
+      const choices = ids.length + (this.language === "spicy" ? this.customPhrases.length : 0);
+      const pick = Math.floor(this.rng() * choices);
+      this.emit("host", "encourage", pick < ids.length ? { lineId: ids[pick] } : { customText: this.customPhrases[pick - ids.length] });
+    }
     this.dirty = true;
     if (this.firstFinishT !== null && this.t - this.firstFinishT >= RACE.FINISH_GRACE_MS) return this.endMatch("grace_expired");
     if (this.t >= RACE.MATCH_CAP_MS) return this.endMatch("time_cap");
@@ -646,8 +678,9 @@ export class RaceRoom {
   view(now: number) {
     const left = (ts: number) => Math.max(0, Math.round(ts - this.t));
     return {
-      code: this.code, playerLimit: this.playerLimit, phase: this.phase, language: this.language, prankLevel: this.prankLevel, matchNo: this.matchNo, seed: this.seed,
+      code: this.code, customPhrases: this.customPhrases, playerLimit: this.playerLimit, phase: this.phase, language: this.language, prankLevel: this.prankLevel, matchNo: this.matchNo, seed: this.seed,
       elapsedMs: Math.round(this.t), capMs: RACE.MATCH_CAP_MS,
+      practiceMs: this.phase === "practice" ? Math.max(0, Math.round(this.practiceLeft)) : null,
       countdownMs: this.phase === "countdown" ? Math.max(0, Math.round(this.countdownLeft)) : null,
       autoStartMs: this.autoStartLeft === null ? null : Math.max(0, Math.round(this.autoStartLeft)),
       graceLeftMs: this.firstFinishT !== null && this.phase === "playing" ? Math.max(0, Math.round(RACE.FINISH_GRACE_MS - (this.t - this.firstFinishT))) : null,

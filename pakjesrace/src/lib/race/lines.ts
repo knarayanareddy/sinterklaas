@@ -25,6 +25,11 @@ export const LINES: Line[] = [
   { id: "a_win", role: "sint", nl: "Gefeliciteerd! Wat een kampioen!", en: "Congratulations! What a champion!", tag: "announce" },
   { id: "a_draw", role: "oma", nl: "Gelijkspel! Dat is pas gezellig.", en: "A draw! Now that is cozy.", tag: "announce" },
   { id: "a_pause", role: "piet", nl: "Wacht even, iemand is zijn klomp kwijt.", en: "Hold on, someone lost their clog.", tag: "announce" },
+  { id: "enc_clean_1", role: "sint", nl: "Kom op, kampioenen! Jullie kunnen het!", en: "Come on, champions! You've got this!" },
+  { id: "enc_clean_2", role: "sint", nl: "Hup hup, wat een geweldige vaart!", en: "Keep going, what fantastic speed!" },
+  { id: "enc_spicy_1", role: "sint", nl: "Godverdomme, wat gaan jullie lekker! Hup hup!", en: "Damn, you're doing brilliantly! Keep going!", spicy: true },
+  { id: "enc_spicy_2", role: "sint", nl: "Kom op, verdomme! Jullie zijn sterren op wielen!", en: "Come on, damn it! You're stars on wheels!", spicy: true },
+  { id: "enc_spicy_3", role: "sint", nl: "Potverdorie, knallen maar, stelletje helden!", en: "Blimey, keep smashing it, you heroes!", spicy: true },
   // sabotage / defence reactions
   { id: "r_gull", role: "meeuw", nl: "Meeuwen! Pak ze!", en: "Gulls! Get them!", tag: "reaction" },
   { id: "r_slip", role: "piet", nl: "Oeps, de straat is glad!", en: "Oops, the street is slippery!", tag: "reaction" },

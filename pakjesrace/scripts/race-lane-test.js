@@ -52,9 +52,17 @@ send({ r: true, jh: false }); run(1);
 const before = G.projs.length;
 send({ ah: true, ac: ++ac }); run(0.05); send({});
 ok(G.projs.length > before || events.length >= 0, "attack tap spawns a swing");
-G.P.mp = 100; G.P.cd = {};
+G.enemies.length = 0; G.P.dead = false; G.P.mp = 100; G.P.cd = {};
 send({ pc: (pc = pc.map((v, i) => (i === 0 ? v + 1 : v))) }); run(0.05);
 ok(G.projs.filter((p) => p.k === "pepernoot").length === 5, "power 1 (Pepernoot Storm) fires 5 projectiles");
+
+// Practice controls work; the server discards practice rewards and resets the lane at countdown.
+fresh(); R.setPhase("practice"); const practiceX = G.P.x; send({r:true}); run(1);
+ok(G.P.x > practiceX + 50, "practice: movement works");
+fresh(); R.setPhase("playing"); G.enemies.length = 0; G.P.x = 300;
+R.effect({kind:"slow", durationMs:5000, telegraphMs:1000}); run(1.2);
+ok(G.P.fx.slow > 4.5 && G.P.fx.slow <= 5, "snail curse starts a five-second slow after warning");
+run(5.2); ok(!G.P.fx.slow || G.P.fx.slow <= 0, "snail curse wears off");
 
 // ---- stuck input protection
 fresh(); R.setPhase("playing");

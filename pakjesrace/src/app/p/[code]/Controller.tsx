@@ -20,6 +20,7 @@ export default function Controller({ code }: { code: string }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: string } | null>(null);
+  const [phraseDraft, setPhraseDraft] = useState("");
   const [targetSlot, setTargetSlot] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
   const [lat, setLat] = useState<number | null>(null);
@@ -210,6 +211,13 @@ export default function Controller({ code }: { code: string }) {
           <p className="mt-1 text-sm text-white/60">Language: {view.language === "spicy" ? "Amsterdams 🌶️" : "Familie"} · Pranks on TV: {view.prankLevel}</p>
           <button onClick={() => send("ready", { v: !me.ready })} className={`mt-5 w-full rounded-3xl py-6 text-4xl font-black ${me.ready ? "bg-emerald-500" : "bg-amber-400 text-black"}`}>{me.ready ? "✓ READY (tap to undo)" : "I'M READY"}</button>
           {view.autoStartMs != null && <p className="mt-3 text-2xl font-bold text-amber-300">Starting in {Math.ceil(view.autoStartMs / 1000)}…</p>}
+          <div className="mt-5 rounded-xl bg-white/10 p-3 text-left">
+            <label className="font-bold">Add a cheeky encouragement</label>
+            <p className="text-xs text-white/70">Only spoken in Amsterdams mode. Shared with the room and, if enabled, OpenRouter. No secrets or personal information. Up to 100 characters.</p>
+            <input value={phraseDraft} maxLength={100} onChange={(e) => setPhraseDraft(e.target.value)} className="mt-2 w-full rounded bg-black/50 p-2" placeholder="Your phrase" />
+            <button onClick={async () => { const r = await send("phrase", {text:phraseDraft.trim()}); if (r?.body.ok) { setPhraseDraft(""); say("Phrase added!", "good"); } else say("Could not add phrase (maximum 10, no duplicates).", "bad"); }} className="mt-2 rounded bg-white/20 px-4 py-2">Add phrase</button>
+            <div className="mt-2 text-sm">{view.customPhrases.map((p, i) => <div key={i}>{p}</div>)}</div>
+          </div>
           <div className="mt-6 text-left">
             <div className="font-bold">😇 Pranks aimed at me</div>
             <div className="mt-1 flex overflow-hidden rounded-xl ring-2 ring-white/20">
@@ -246,12 +254,13 @@ export default function Controller({ code }: { code: string }) {
 
   // ---- controller (countdown / playing)
   const paused = !!view.pause;
-  const live = view.phase === "playing" && !paused;
+  const live = (view.phase === "playing" || view.phase === "practice") && !paused;
   const v = me.vitals;
   const cdLeft = (i: number) => Math.max(0, (v.cds[i] ?? 0) - sinceSnap);
   const whyNot = (k: PowerKind): string | null => {
     const d = POWERS[k];
     const freeRoast = me.finished && k === "roast";
+    if (view.phase === "practice") return "Available when race starts";
     if (me.finished && !freeRoast) return "You finished 🏁";
     if (!freeRoast && me.cooldowns[k] > 0) return `⏱ ${Math.ceil(me.cooldowns[k] / 1000)}s`;
     if (!freeRoast && d.type === "sabotage" && me.prankCooldownMs > 0) return `⏱ ${Math.ceil(me.prankCooldownMs / 1000)}s`;
@@ -288,6 +297,7 @@ export default function Controller({ code }: { code: string }) {
             : (<><p className="text-8xl font-black text-amber-300">{Math.max(1, Math.ceil((view.countdownMs ?? 0) / 1000))}</p><p className="text-xl">Look at the TV!</p></>)}
         </div>
       )}
+      {view.phase === "practice" && <div className="bg-violet-700 py-1 text-center font-bold">Practice {Math.ceil((view.practiceMs ?? 0) / 1000)}s — try controls! Race resets afterwards.</div>}
       {me.finished && <div className="bg-emerald-600/80 py-1 text-center font-bold">🏁 Finished #{me.finishRank}! Free vocal roasts are available in Mischief.{view.graceLeftMs != null ? ` (${fmtTime(view.graceLeftMs)} left for runners)` : ""}</div>}
       {rotateHint && <button onClick={() => setRotateHint(false)} className="hidden bg-sky-900/80 py-1 text-xs portrait:block">💡 Tip: turn your phone sideways for bigger buttons (tap to hide)</button>}
 

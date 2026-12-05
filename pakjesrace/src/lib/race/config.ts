@@ -9,7 +9,7 @@ export type PrankLevel = "off" | "mild" | "full";
 export type ClassId = "fietsenmaker" | "tovenaar" | "haring";
 export const CLASS_IDS: ClassId[] = ["fietsenmaker", "tovenaar", "haring"];
 
-export type SabotageKind = "gull" | "slip" | "bomb" | "roast";
+export type SabotageKind = "gull" | "slip" | "bomb" | "roast" | "slow";
 export type DefenceKind = "shield" | "bell";
 export type PowerKind = SabotageKind | DefenceKind;
 
@@ -52,6 +52,11 @@ export const POWERS: Record<PowerKind, PowerDef> = {
     nl: "De Grote Roast", en: "The Big Roast", icon: "🗣️",
     blurb: "Sinterklaas roasts your rival out loud and drains 30 mana.", counter: "Klompschild blocks it. Or laugh. It is just words.",
   },
+  slow: {
+    kind: "slow", type: "sabotage", cost: 12, cooldownMs: 18_000, telegraphMs: 1000, durationMs: 5000,
+    nl: "Slakkenvloek", en: "Snail curse", icon: "🐌",
+    blurb: "Slow a rival to half speed for 5 seconds.", counter: "Block with Klompschild or clear with Fietsbel-alarm.",
+  },
   shield: {
     kind: "shield", type: "defence", cost: 10, cooldownMs: 20_000, telegraphMs: 0, durationMs: 15_000,
     nl: "Klompschild", en: "Clog shield", icon: "🛡️",
@@ -70,6 +75,8 @@ export const RACE = {
   MAX_PLAYERS: 4,
   AUTO_START_MS: 3000,
   COUNTDOWN_MS: 4000,
+  PRACTICE_MS: 35_000,
+  ENCOURAGEMENT_MS: 30_000,
   /** Hard cap on play time so a match can never run forever. */
   MATCH_CAP_MS: 7 * 60_000,
   /** After the first finisher crosses the line, the other player has this long to finish. */

@@ -23,7 +23,7 @@ function fixture() {
     if (!room.players[1]) join("Tom", "haring");
     room.ready(0, true); room.ready(1, true);
     advance(RACE.AUTO_START_MS + 500);
-    advance(RACE.COUNTDOWN_MS + 500);
+    advance(RACE.PRACTICE_MS + RACE.COUNTDOWN_MS + 500);
     expect(room.phase).toBe("playing");
   };
   const p = (slot: number) => room.players[slot] as PlayerRecord;
@@ -70,7 +70,7 @@ describe("pairing", () => {
     f.room.ready(1, false); f.advance(500);
     expect(f.room.autoStartLeft).toBeNull();
     f.room.ready(1, true); f.advance(RACE.AUTO_START_MS + 500);
-    expect(f.room.phase).toBe("countdown");
+    expect(f.room.phase).toBe("practice");
   });
   it("frees a disconnected lobby seat so a replacement can join", () => {
     const f = fixture(); f.join("A"); f.join("B");
@@ -198,7 +198,7 @@ describe("mischief: purchases, sabotage, defence", () => {
   it("the room-level prank switch overrides everything", () => {
     const f = fixture(); f.join("A"); f.join("B");
     f.room.setHostSettings({ prankLevel: "off" });
-    f.room.ready(0, true); f.room.ready(1, true); f.advance(9000);
+    f.room.ready(0, true); f.room.ready(1, true); f.advance(RACE.AUTO_START_MS + RACE.PRACTICE_MS + RACE.COUNTDOWN_MS + 1000);
     f.give(0, 30);
     expect(f.room.buy(0, "slip", "req-room001", f.now())).toMatchObject({ ok: false, reason: "pranks_off" });
   });
@@ -336,10 +336,10 @@ describe("rematch", () => {
     expect(f.p(0).earned).toBe(0); expect(f.p(0).finished).toBe(false);
     expect(f.p(0).ready).toBe(true);
     f.advance(RACE.AUTO_START_MS + 500);
-    expect(f.room.phase).toBe("countdown");
+    expect(f.room.phase).toBe("practice");
     expect(f.room.matchNo).toBe(2);
     // the same coin can be earned again in the new match
-    f.advance(RACE.COUNTDOWN_MS + 500);
+    f.advance(RACE.PRACTICE_MS + RACE.COUNTDOWN_MS + 500);
     expect(f.earn(0, "coin", 0)).toBe(1);
   });
 });
@@ -371,7 +371,7 @@ describe("four-player race", () => {
     expect(f.room.join("Fifth", "haring", undefined, f.now())).toMatchObject({ok:false, reason:"full"});
     for (let i = 0; i < 3; i++) f.room.ready(i, true);
     f.advance(5000); expect(f.room.phase).toBe("lobby");
-    f.room.ready(3, true); f.advance(RACE.AUTO_START_MS + RACE.COUNTDOWN_MS + 1000);
+    f.room.ready(3, true); f.advance(RACE.AUTO_START_MS + RACE.PRACTICE_MS + RACE.COUNTDOWN_MS + 1000);
     expect(f.room.phase).toBe("playing");
     f.give(0, 8); f.room.drain();
     expect(f.room.buy(0, "slip", "choose-target", f.now())).toMatchObject({ok:false, reason:"choose_target"});
@@ -388,7 +388,7 @@ describe("four-player race", () => {
   it("pauses and resumes if the fourth controller disconnects", () => {
     const f = fixture(); f.room.setHostSettings({playerLimit:4});
     for (let i=0;i<4;i++) { f.join(`Player ${i}`); f.room.ready(i,true); }
-    f.advance(RACE.AUTO_START_MS + RACE.COUNTDOWN_MS + 1000);
+    f.advance(RACE.AUTO_START_MS + RACE.PRACTICE_MS + RACE.COUNTDOWN_MS + 1000);
     f.setAlive(3,false); f.advance(RACE.PRESENCE_TIMEOUT_MS + 500);
     expect(f.room.pause).toMatchObject({reason:"player", slot:3});
     f.setAlive(3,true); f.step(); expect(f.room.pause).toBeNull();
@@ -414,5 +414,36 @@ describe("finish-line vocal roasts", () => {
     f.room.setProfile(1, {prank:"off"});
     expect(f.room.buy(0,"roast","roast-opt-out",f.now())).toMatchObject({ok:false, reason:"pranks_off"});
     expect(f.room.buy(0,"roast","roast-self-123",f.now(),0)).toMatchObject({ok:false, reason:"no_target"});
+  });
+});
+
+describe("practice, encouragement, and snail curse", () => {
+  it("allows 35 seconds of practice input without awarding score, then starts fresh", () => {
+    const f = fixture(); f.join("A"); f.join("B"); f.room.ready(0,true); f.room.ready(1,true);
+    f.advance(RACE.AUTO_START_MS + 250); expect(f.room.phase).toBe("practice");
+    expect(f.room.receiveInput(0, {r:true}, f.now())).not.toBeNull();
+    expect(f.earn(0,"coin",0)).toBe(0); expect(f.p(0).earned).toBe(0);
+    const left = f.room.practiceLeft; f.setAlive(1,false); f.advance(RACE.PRESENCE_TIMEOUT_MS + 500);
+    expect(f.room.pause?.slot).toBe(1);
+    const frozen = f.room.practiceLeft; f.advance(1000); expect(f.room.practiceLeft).toBe(frozen);
+    f.setAlive(1,true); f.step(); expect(f.room.pause).toBeNull();
+    f.advance(left + RACE.COUNTDOWN_MS + 1000); expect(f.room.phase).toBe("playing");
+    expect(f.earn(0,"coin",0)).toBe(1);
+  });
+  it("emits encouragement every 30 seconds of active play and restricts custom phrases to lobby", () => {
+    const f = fixture(); f.join("A"); f.join("B");
+    expect(f.room.addCustomPhrase(0,"Lekker bezig, verdomme!")).toBe(true);
+    expect(f.room.addCustomPhrase(0,"x".repeat(101))).toBe(false);
+    f.start(); f.room.drain();
+    expect(f.room.addCustomPhrase(0,"later")).toBe(false);
+    f.advance(29_000); expect(f.room.drain().filter(e=>e.type==="encourage")).toHaveLength(0);
+    f.advance(31_000); const msgs = f.room.drain().filter(e=>e.type==="encourage");
+    expect(msgs).toHaveLength(2); expect(msgs.every(m => String(m.data.lineId).startsWith("enc_clean_"))).toBe(true);
+  });
+  it("delivers a timed half-speed effect with normal cost and protections", () => {
+    const f=fixture(); f.start(); f.give(0, 12); f.room.drain();
+    expect(f.room.buy(0,"slow","slow-request-1",f.now())).toMatchObject({ok:true});
+    expect(f.room.drain().find(e=>e.type==="fx")?.data).toMatchObject({kind:"slow",to:1,durationMs:5000});
+    expect(f.p(0).spent).toBe(12);
   });
 });

@@ -7,7 +7,7 @@
  *   { model, input, voice, response_format: "mp3" | "pcm" | "wav"(Gemini only), instructions? }
  *   → raw audio bytes (not JSON). Voice ids are model specific; the catalog lists them per model.
  *
- * Safety: the key stays on the server; only authored line ids are accepted; results are cached
+ * Safety: the key stays on the server; only authored line ids and room-approved custom phrases are accepted; authored results are cached
  * (memory + disk); per-room and per-day budgets cap paid calls; failure = silent fallback.
  */
 import fs from "node:fs";
@@ -91,11 +91,11 @@ export type TtsResult =
   | { ok: true; bytes: Buffer; type: string; cached: boolean }
   | { ok: false; status: number; reason: string };
 
-export async function synthesizeLine(roomCode: string, lineId: string, spicy: boolean, requestedModel?: string, temporaryKey?: string, bypassCache = false): Promise<TtsResult> {
+export async function synthesizeLine(roomCode: string, lineId: string, spicy: boolean, requestedModel?: string, temporaryKey?: string, bypassCache = false, customText?: string): Promise<TtsResult> {
   const cfg = ttsConfig();
   if (!cfg.configured && !temporaryKey) return { ok: false, status: 204, reason: "no_key" };
-  const line = getLine(lineId);
-  if (!line || !isLineAllowed(line, spicy)) return { ok: false, status: 400, reason: "unknown_line" };
+  const line = customText ? { role: "sint" as const, nl: customText, spicy: true } : getLine(lineId);
+  if (!line || (customText ? (!spicy || customText.length > 100) : !isLineAllowed(line as NonNullable<ReturnType<typeof getLine>>, spicy))) return { ok: false, status: 400, reason: "unknown_line" };
   if (requestedModel && !DEMO_MODELS.includes(requestedModel as typeof DEMO_MODELS[number])) return { ok: false, status: 400, reason: "invalid_model" };
   if (requestedModel) cfg.model = requestedModel;
   // Never route to a paid model, even if the configured model is mistyped.
@@ -103,16 +103,16 @@ export async function synthesizeLine(roomCode: string, lineId: string, spicy: bo
   const voice = cfg.model === HEYGEN ? (process.env.OPENROUTER_HEYGEN_VOICE || "bram") : (cfg.voices[line.role] || "");
 
   const key = createHash("sha256").update(JSON.stringify([cfg.model, voice, line.nl, SINT_STYLE])).digest("hex");
-  const hit = bypassCache ? null : (mem.get(key) ?? readDisk(key));
+  const hit = bypassCache || customText ? null : (mem.get(key) ?? readDisk(key));
   if (hit) { mem.set(key, hit); return { ok: true, ...hit, cached: true }; }
 
-  // budgets apply to *uncached, paid* requests only
+  // Request budgets apply to uncached requests, including free models.
   const today = new Date().toISOString().slice(0, 10);
   if (dayKey !== today) { dayKey = today; daySpend = 0; }
   if (daySpend >= cfg.maxPerDay) return { ok: false, status: 429, reason: "daily_budget" };
   if ((roomSpend.get(roomCode) ?? 0) >= cfg.maxPerRoom) return { ok: false, status: 429, reason: "room_budget" };
 
-  const pendingKey = bypassCache ? `${key}__test__${roomCode}` : key;
+  const pendingKey = bypassCache || customText ? `${key}__test__${roomCode}` : key;
   let p = pending.get(pendingKey);
   if (!p) {
     daySpend++; roomSpend.set(roomCode, (roomSpend.get(roomCode) ?? 0) + 1);
@@ -121,9 +121,11 @@ export async function synthesizeLine(roomCode: string, lineId: string, spicy: bo
   }
   const res = await p;
   if (!res) return { ok: false, status: 502, reason: "provider_failed" };
-  mem.set(key, res);
-  if (mem.size > 80) mem.delete(mem.keys().next().value as string);
-  writeDisk(key, res);
+  if (!customText) {
+    mem.set(key, res);
+    if (mem.size > 80) mem.delete(mem.keys().next().value as string);
+    writeDisk(key, res);
+  }
   return { ok: true, ...res, cached: false };
 }
 
