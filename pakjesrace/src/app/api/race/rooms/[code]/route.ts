@@ -11,5 +11,5 @@ export async function GET(req: Request, ctx: { params: Promise<{ code: string }>
   const room = reg.get(code);
   if (!room) return Response.json({ exists: false }, { status: 404 });
   const seated = room.players.filter(Boolean).length;
-  return Response.json({ exists: true, phase: room.phase, seatsFree: 2 - seated, language: room.language, joinable: room.phase === "lobby" && seated < 2 });
+  return Response.json({ exists: true, phase: room.phase, seatsFree: room.playerLimit - seated, language: room.language, joinable: room.phase === "lobby" && seated < room.playerLimit });
 }

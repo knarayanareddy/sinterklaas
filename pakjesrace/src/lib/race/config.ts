@@ -67,7 +67,7 @@ export const POWER_KINDS = Object.keys(POWERS) as PowerKind[];
 export const SABOTAGE_KINDS = POWER_KINDS.filter((k) => POWERS[k].type === "sabotage") as SabotageKind[];
 
 export const RACE = {
-  MAX_PLAYERS: 2,
+  MAX_PLAYERS: 4,
   AUTO_START_MS: 3000,
   COUNTDOWN_MS: 4000,
   /** Hard cap on play time so a match can never run forever. */
@@ -90,7 +90,7 @@ export const RACE = {
   /** Durations/damage are scaled by this when the victim picked "mild". */
   MILD_SCALE: 0.6,
   /** Scoring. */
-  FINISH_BONUS: [60, 35] as number[],
+  FINISH_BONUS: [60, 35, 20, 10] as number[],
   DNF_PROGRESS_CREDIT: 30,
   KO_PENALTY: 3,
   /** Trailing by more than this share of the level earns the catch-up multiplier. */

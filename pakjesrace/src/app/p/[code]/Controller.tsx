@@ -6,7 +6,7 @@ import { POWERS, POWER_KINDS, RACE, type PowerKind } from "@/lib/race/config";
 
 interface Creds { token: string; slot: number; name: string }
 const POWER_UI = [["🌰", "Storm"], ["🔔", "Dash"], ["🥞", "Heal"], ["🪵", "Stomp"], ["🐟", "Haring"], ["💥", "ULT"]];
-const SLOT_COLOR = ["#ff7a45", "#3fb6ff"];
+const SLOT_COLOR = ["#ff7a45", "#3fb6ff", "#a98bff", "#60d394"];
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const buzz = (p: number | number[]) => { try { navigator.vibrate?.(p); } catch { /* iOS has no vibration */ } };
 
@@ -20,6 +20,7 @@ export default function Controller({ code }: { code: string }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: string } | null>(null);
+  const [targetSlot, setTargetSlot] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
   const [lat, setLat] = useState<number | null>(null);
   const [lastOk, setLastOk] = useState(Date.now());
@@ -64,7 +65,7 @@ export default function Controller({ code }: { code: string }) {
       const saved = JSON.parse(localStorage.getItem(`race_player_${code}`) || "null") as Creds | null;
       if (saved?.token) { setName(saved.name || ""); join(saved.token); return; }
     } catch { /* ignore */ }
-    fetch(`/api/race/rooms/${code}`).then(async (r) => { if (!r.ok) setErr("Room not found. Check the code on the TV."); else { const j = await r.json(); if (!j.joinable) setErr(j.phase !== "lobby" ? "A race is already running in this room." : "This room already has two players."); } }).catch(() => setErr("Cannot reach the game. Same Wi-Fi as the TV?"));
+    fetch(`/api/race/rooms/${code}`).then(async (r) => { if (!r.ok) setErr("Room not found. Check the code on the TV."); else { const j = await r.json(); if (!j.joinable) setErr(j.phase !== "lobby" ? "A race is already running in this room." : "This room is full."); } }).catch(() => setErr("Cannot reach the game. Same Wi-Fi as the TV?"));
     setStage("join");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
@@ -143,7 +144,7 @@ export default function Controller({ code }: { code: string }) {
   const buy = async (kind: PowerKind) => {
     if (buying) return;
     setBuying(kind);
-    const r = await send("buy", { kind, req: rid() });
+    const r = await send("buy", { kind, req: rid(), ...(targetSlot !== null ? { targetSlot } : {}) });
     setBuying(null);
     if (!r || r.status !== 200) { say("Not sent: connection problem. Try again.", "bad"); return; }
     const b = r.body as any;
@@ -152,7 +153,8 @@ export default function Controller({ code }: { code: string }) {
   };
 
   const me = creds && view ? view.players[creds.slot] : null;
-  const rival = creds && view ? view.players[creds.slot === 0 ? 1 : 0] : null;
+  const rivals = creds && view ? view.players.filter((p) => p && p.slot !== creds.slot) : [];
+  const rival = rivals.find((p) => p?.slot === targetSlot) ?? (rivals.length === 1 ? rivals[0] : null);
   const online = stream === "open" && now - lastOk < 6000;
   const sinceSnap = (now - snapAt.current) / 1000;
 
@@ -204,7 +206,7 @@ export default function Controller({ code }: { code: string }) {
           <div className="text-6xl">{CLASS_INFO[me.cls]?.icon}</div>
           <h2 className="text-3xl font-black">{me.name}</h2>
           <p className="text-violet-200">{CLASS_INFO[me.cls]?.name}</p>
-          <p className="mt-3 text-white/70">{rival ? `Rival: ${rival.name} ${rival.ready ? "✓ ready" : "…"}` : "Waiting for your rival to scan the QR code…"}</p>
+          <p className="mt-3 text-white/70">{rivals.length ? `Rivals: ${rivals.map((p) => `${p?.name}${p?.ready ? " ✓" : ""}`).join(", ")}` : "Waiting for other players to scan the QR code…"}</p>
           <p className="mt-1 text-sm text-white/60">Language: {view.language === "spicy" ? "Amsterdams 🌶️" : "Familie"} · Pranks on TV: {view.prankLevel}</p>
           <button onClick={() => send("ready", { v: !me.ready })} className={`mt-5 w-full rounded-3xl py-6 text-4xl font-black ${me.ready ? "bg-emerald-500" : "bg-amber-400 text-black"}`}>{me.ready ? "✓ READY (tap to undo)" : "I'M READY"}</button>
           {view.autoStartMs != null && <p className="mt-3 text-2xl font-bold text-amber-300">Starting in {Math.ceil(view.autoStartMs / 1000)}…</p>}
@@ -232,11 +234,11 @@ export default function Controller({ code }: { code: string }) {
     return (
       <Shell scroll>{header}
         <div className="mx-auto w-full max-w-md p-5 text-center">
-          <div className="text-7xl">{view.results.draw ? "🤝" : won ? "🏆" : "🥈"}</div>
-          <h2 className="text-4xl font-black text-amber-300">{view.results.draw ? "Gelijkspel!" : won ? "Je wint!" : "Volgende keer beter!"}</h2>
+          <div className="text-7xl">{view.results.draw && mine.rank === 1 ? "🤝" : won ? "🏆" : `#${mine.rank}`}</div>
+          <h2 className="text-4xl font-black text-amber-300">{view.results.draw && mine.rank === 1 ? "Gelijkspel!" : won ? "Je wint!" : "Volgende keer beter!"}</h2>
           <p className="mt-2 text-6xl font-black tabular-nums">{mine.total}</p><p className="text-white/70">final score</p>
           <p className="mt-2 text-sm text-white/70">🌰 {mine.balance} left · 🏁 +{mine.finishBonus + mine.progressCredit} · spent on pranks {mine.spent}</p>
-          <button onClick={() => send("ready", { v: !me.rematch })} className={`mt-6 w-full rounded-3xl py-6 text-4xl font-black ${me.rematch ? "bg-emerald-500" : "bg-amber-400 text-black"}`}>{me.rematch ? "✓ Waiting for rival…" : "🔁 REMATCH"}</button>
+          <button onClick={() => send("ready", { v: !me.rematch })} className={`mt-6 w-full rounded-3xl py-6 text-4xl font-black ${me.rematch ? "bg-emerald-500" : "bg-amber-400 text-black"}`}>{me.rematch ? "✓ Waiting for players…" : "🔁 REMATCH"}</button>
         </div>
       </Shell>
     );
@@ -254,7 +256,7 @@ export default function Controller({ code }: { code: string }) {
     if (d.type === "sabotage" && me.prankCooldownMs > 0) return `⏱ ${Math.ceil(me.prankCooldownMs / 1000)}s`;
     if (me.balance < d.cost) return `Need ${d.cost - me.balance} more 🌰`;
     if (d.type === "sabotage") {
-      if (!rival) return "No rival";
+      if (!rival) return rivals.length ? "Choose a rival" : "No rival";
       if (rival.finished) return "Rival finished";
       if (rival.effectivePrank === "off") return "Rival: pranks off";
       if (rival.mercyMs > 0) return `Rival recovering ${Math.ceil(rival.mercyMs / 1000)}s`;
@@ -281,11 +283,11 @@ export default function Controller({ code }: { code: string }) {
       {flash && <div className={`pointer-events-none absolute inset-0 z-20 ${flash === "bad" ? "bg-red-500/30" : "bg-sky-400/25"}`} />}
       {(paused || view.phase === "countdown") && (
         <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/70 p-6 text-center">
-          {paused ? (<><div className="text-5xl">⏸</div><p className="mt-2 text-2xl font-bold">Race paused</p><p className="text-lg text-amber-200">{view.pause!.reason === "host" ? "Waiting for the TV…" : view.pause!.slot === creds!.slot ? "Your connection dropped. Hang on!" : `Waiting for ${rival?.name}…`}</p></>)
+          {paused ? (<><div className="text-5xl">⏸</div><p className="mt-2 text-2xl font-bold">Race paused</p><p className="text-lg text-amber-200">{view.pause!.reason === "host" ? "Waiting for the TV…" : view.pause!.slot === creds!.slot ? "Your connection dropped. Hang on!" : `Waiting for ${view.players[view.pause!.slot ?? -1]?.name ?? "player"}…`}</p></>)
             : (<><p className="text-8xl font-black text-amber-300">{Math.max(1, Math.ceil((view.countdownMs ?? 0) / 1000))}</p><p className="text-xl">Look at the TV!</p></>)}
         </div>
       )}
-      {me.finished && <div className="bg-emerald-600/80 py-1 text-center font-bold">🏁 Finished #{me.finishRank}! Your pepernoten are safe.{view.graceLeftMs != null ? ` (${fmtTime(view.graceLeftMs)} left for rival)` : ""}</div>}
+      {me.finished && <div className="bg-emerald-600/80 py-1 text-center font-bold">🏁 Finished #{me.finishRank}! Your pepernoten are safe.{view.graceLeftMs != null ? ` (${fmtTime(view.graceLeftMs)} left for runners)` : ""}</div>}
       {rotateHint && <button onClick={() => setRotateHint(false)} className="hidden bg-sky-900/80 py-1 text-xs portrait:block">💡 Tip: turn your phone sideways for bigger buttons (tap to hide)</button>}
 
       <div className="flex min-h-0 flex-1 gap-2 p-2 portrait:flex-col landscape:flex-row">
@@ -308,6 +310,7 @@ export default function Controller({ code }: { code: string }) {
             <div className="flex h-full flex-col gap-1.5">
               <div className="flex items-center justify-between"><b className="text-lg">😈 Mischief <span className="text-amber-300">🌰 {me.balance}</span></b><button onClick={() => setMenu(false)} className="rounded-lg bg-white/20 px-3 py-1 font-bold">← Back</button></div>
               <p className="text-xs text-white/60">The race keeps running. Costs come off your final score.</p>
+              {rivals.length > 1 && <div className="flex flex-wrap gap-1 text-sm"><span>Target:</span>{rivals.map((p) => p && <button key={p.slot} onClick={() => setTargetSlot(p.slot)} className={`rounded px-2 py-1 ${targetSlot === p.slot ? "bg-amber-400 text-black" : "bg-white/20"}`}>{p.name}</button>)}</div>}
               <div className="grid flex-1 grid-cols-2 gap-1.5 overflow-auto landscape:grid-cols-2">
                 {POWER_KINDS.map((k) => {
                   const d = POWERS[k], why = whyNot(k);

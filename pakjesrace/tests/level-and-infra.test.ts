@@ -180,7 +180,7 @@ describe("OpenRouter TTS safeguards", () => {
   it("has sane default budgets", () => {
     const c = ttsConfig();
     expect(c.maxPerRoom).toBeLessThanOrEqual(100); expect(c.maxPerDay).toBeLessThanOrEqual(500);
-    expect(RACE.MAX_PLAYERS).toBe(2);
+    expect(RACE.MAX_PLAYERS).toBe(4);
   });
 });
 

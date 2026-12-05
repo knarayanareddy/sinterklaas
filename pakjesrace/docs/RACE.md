@@ -1,3 +1,5 @@
+> **Four-player update:** The TV lobby now lets the host choose 2, 3, or 4 players (default 2). Choose 4 before players join. The race uses a 2×2 TV grid for 3–4 players, each with an independent phone and lane. With more than two players, choose a rival in the Mischief menu before buying a prank. Finished players cannot send or receive pranks; other runners may prank each other. Finish bonuses are 60/35/20/10. All participants must vote for a rematch. The older two-player description below predates this update. Four real phones and TV performance have not yet been verified.
+
 # Two-player Pakjesrace (shared TV + two phones)
 
 > **Voice setup update:** The current default is the free `fish-audio/s3-pro:free` model. Configure `OPENROUTER_API_KEY` and optionally `OPENROUTER_SINT_VOICE` in `.env.local`; only `:free` model IDs are accepted. See the root README for current setup. The older TTS examples below describe the original build and may be outdated.

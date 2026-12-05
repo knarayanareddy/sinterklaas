@@ -4,7 +4,7 @@ import { EARN, LEVEL, OBJECTIVES, POWERS, RACE } from "../src/lib/race/config";
 
 function fixture() {
   let now = 1_000_000;
-  const alive: Record<number, boolean> = { 0: true, 1: true };
+  const alive: Record<number, boolean> = { 0: true, 1: true, 2: true, 3: true };
   let hostAlive = true;
   const room = new RaceRoom("ABCD", "host-secret", { now, rng: () => 0.42 });
   const beat = () => {
@@ -214,7 +214,7 @@ describe("mischief: purchases, sabotage, defence", () => {
     expect(f.room.buy(0, "nuke", "req-badkind", f.now())).toMatchObject({ ok: false, reason: "bad_request" });
     expect(f.room.buy(0, "slip", "x", f.now())).toMatchObject({ ok: false, reason: "bad_request" });
     for (let i = 0; i < 200; i++) { f.room.buy(i % 2 as 0 | 1, ["gull", "slip", "bomb", "roast", "shield", "bell"][i % 6], "req-spam" + i + "xyz", f.now()); f.step(250); }
-    for (const pl of f.room.players) expect(f.room.balance(pl!)).toBeGreaterThanOrEqual(0);
+    for (const pl of f.room.players.filter(Boolean)) expect(f.room.balance(pl!)).toBeGreaterThanOrEqual(0);
   });
   it("roasts use an authored line and respect family/spicy mode", () => {
     for (const lang of ["family", "spicy"] as const) {
@@ -356,5 +356,41 @@ describe("input sanitising", () => {
     f.start(); f.room.drain();
     expect(f.room.receiveInput(0, { r: true }, f.now())).not.toBeNull();
     expect(f.room.drain().some((m) => m.type === "input")).toBe(true);
+  });
+});
+
+
+describe("four-player race", () => {
+  it("seats four, waits for all, targets the chosen rival, scores and rematches", () => {
+    const f = fixture();
+    expect(f.room.setHostSettings({ playerLimit: 4 })).toBe(true);
+    const joined = ["Sam", "Sam", "Sam", "Sam"].map((n) => f.join(n));
+    expect(joined.map((p) => p.slot)).toEqual([0, 1, 2, 3]);
+    expect(new Set(f.room.players.map((p) => p!.name.toLowerCase())).size).toBe(4);
+    expect(f.room.setHostSettings({playerLimit: 2})).toBe(false);
+    expect(f.room.join("Fifth", "haring", undefined, f.now())).toMatchObject({ok:false, reason:"full"});
+    for (let i = 0; i < 3; i++) f.room.ready(i, true);
+    f.advance(5000); expect(f.room.phase).toBe("lobby");
+    f.room.ready(3, true); f.advance(RACE.AUTO_START_MS + RACE.COUNTDOWN_MS + 1000);
+    expect(f.room.phase).toBe("playing");
+    f.give(0, 8); f.room.drain();
+    expect(f.room.buy(0, "slip", "choose-target", f.now())).toMatchObject({ok:false, reason:"choose_target"});
+    expect(f.room.buy(0, "slip", "invalid-target", f.now(), 0)).toMatchObject({ok:false, reason:"no_target"});
+    expect(f.room.buy(0, "slip", "valid-target", f.now(), 3)).toMatchObject({ok:true});
+    expect(f.room.drain().find((e) => e.type === "fx")?.data).toMatchObject({from:0,to:3});
+    for (let i = 0; i < 4; i++) f.finish(i);
+    expect(f.room.phase).toBe("results");
+    expect(f.room.results!.players.map((p) => p.finishBonus)).toEqual([60, 35, 20, 10]);
+    for (let i = 0; i < 3; i++) f.room.ready(i, true);
+    expect(f.room.phase).toBe("results");
+    f.room.ready(3, true); expect(f.room.phase).toBe("lobby");
+  });
+  it("pauses and resumes if the fourth controller disconnects", () => {
+    const f = fixture(); f.room.setHostSettings({playerLimit:4});
+    for (let i=0;i<4;i++) { f.join(`Player ${i}`); f.room.ready(i,true); }
+    f.advance(RACE.AUTO_START_MS + RACE.COUNTDOWN_MS + 1000);
+    f.setAlive(3,false); f.advance(RACE.PRESENCE_TIMEOUT_MS + 500);
+    expect(f.room.pause).toMatchObject({reason:"player", slot:3});
+    f.setAlive(3,true); f.step(); expect(f.room.pause).toBeNull();
   });
 });

@@ -12,8 +12,8 @@ export default function HomePage() {
         <div className="mt-10 grid gap-5 md:grid-cols-2">
           <Link href="/race/tv" className="group rounded-3xl bg-gradient-to-br from-fuchsia-600 to-red-600 p-6 shadow-2xl ring-4 ring-amber-300/60 transition hover:scale-[1.02]">
             <div className="text-5xl">📺📱📱</div>
-            <h2 className="mt-3 text-3xl font-black">Two-player Pakjesrace</h2>
-            <p className="mt-2 text-white/90">Open this on the TV. Two friends scan the QR code and race through Amsterdam on a split screen, using their phones as controllers.</p>
+            <h2 className="mt-3 text-3xl font-black">2–4 player Pakjesrace</h2>
+            <p className="mt-2 text-white/90">Open this on the TV. Up to four friends scan the QR code and race through Amsterdam on a split screen, using their phones as controllers.</p>
             <p className="mt-3 font-bold text-amber-200">Start on the TV →</p>
           </Link>
           <a href="/game/index.html" className="rounded-3xl bg-white/10 p-6 shadow-2xl ring-2 ring-white/20 transition hover:scale-[1.02]">

@@ -36,7 +36,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ code: string }
     switch (type) {
       case "ping": break;
       case "events": out = { ok: true, accepted: room.hostEvents(body.list, now) }; break;
-      case "settings": out = { ok: room.setHostSettings({ language: body.language, prankLevel: body.prankLevel }) }; break;
+      case "settings": out = { ok: room.setHostSettings({ language: body.language, prankLevel: body.prankLevel, playerLimit: body.playerLimit }) }; break;
       case "kick": out = { ok: room.kick(Number(body.slot)) }; break;
       case "start": out = { ok: room.forceStart() }; break;
       case "abort": out = { ok: room.abort() }; break;
@@ -49,7 +49,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ code: string }
       case "input": room.receiveInput(player.slot, body.s, now); break;
       case "ready": room.touchPlayer(player, now); out = { ok: room.ready(player.slot, body.v === true) }; break;
       case "profile": room.touchPlayer(player, now); out = { ok: room.setProfile(player.slot, { cls: body.cls, prank: body.prank }) }; break;
-      case "buy": out = room.buy(player.slot, body.kind, body.req, now) as unknown as Record<string, unknown>; break;
+      case "buy": out = room.buy(player.slot, body.kind, body.req, now, body.targetSlot) as unknown as Record<string, unknown>; break;
       default: out = { ok: false, error: "unknown_type" };
     }
   }

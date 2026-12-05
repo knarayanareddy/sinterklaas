@@ -104,7 +104,7 @@ p1b.events.length = 0; await act(code, j1.body.token, "ping");
 
 // finish both -> results -> rematch
 for (const slot of [0, 1]) (await act(code, hostToken, "events", { list: [0.2, 0.4, 0.6, 0.8, 0.98].map((f) => ({ t: "prog", slot, frac: f })).concat([{ t: "finish", slot }]) }));
-const res = await host.waitFor("snapshot", (d) => d.phase === "results", 6000).catch((e) => { console.error(JSON.stringify(host.snap.players.map((p) => ({ n: p.name, prog: p.progress, best: p.best, fin: p.finished, conn: p.connected })), null, 0), "pause", JSON.stringify(host.snap.pause), "phase", host.snap.phase); throw e; });
+const res = await host.waitFor("snapshot", (d) => d.phase === "results", 6000).catch((e) => { console.error(JSON.stringify(host.snap.players.filter(Boolean).map((p) => ({ n: p.name, prog: p.progress, best: p.best, fin: p.finished, conn: p.connected })), null, 0), "pause", JSON.stringify(host.snap.pause), "phase", host.snap.phase); throw e; });
 ok(res.results.players.length === 2 && res.results.players.every((p) => p.finished), "both finished: results screen data present");
 ok(res.results.players.map((p) => p.finishBonus).sort().join() === "35,60", "finish bonuses 60/35 awarded");
 const loser = res.results.players.find((p) => p.rank > 1) || res.results.players[0]; ok(res.results.players.some((p) => p.spent === 8), "results show the 8 spent on mischief");
@@ -113,7 +113,7 @@ await sleep(300); ok(host.snap.phase === "results", "one rematch vote is not eno
 await act(code, j1.body.token, "ready", { v: true });
 for (let i = 0; i < 60 && host.snap.phase !== "lobby"; i++) await sleep(50);
 const lobby = host.snap;
-ok(lobby.phase === "lobby" && lobby.players.every((p) => p && p.ready && p.balance === 0), "rematch: back to the lobby, ledgers reset, both ready");
+ok(lobby.phase === "lobby" && lobby.players.filter(Boolean).every((p) => p.ready && p.balance === 0), "rematch: back to the lobby, ledgers reset, both ready");
 await host.waitFor("phase", (d) => d.phase === "countdown" && d.matchNo === 2, 8000); ok(true, "rematch auto-starts match #2");
 
 Object.keys(beats).forEach(stopBeat); host.close(); p0.close(); p1b.close();

@@ -119,7 +119,8 @@ export class RaceRoom {
   t = 0; // play time (ms)
   countdownLeft = 0;
   autoStartLeft: number | null = null;
-  players: (PlayerRecord | null)[] = [null, null];
+  players: (PlayerRecord | null)[] = Array(RACE.MAX_PLAYERS).fill(null);
+  playerLimit = 2;
   hostLastSeen: number;
   hostConnected = true;
   pause: { reason: "player" | "host"; slot?: number; since: number } | null = null;
@@ -151,12 +152,12 @@ export class RaceRoom {
   private emit(to: OutMsg["to"], type: string, data: Record<string, unknown> = {}) { this.outbox.push({ to, type, data }); }
   drain(): OutMsg[] { const o = this.outbox; this.outbox = []; return o; }
   private feed(text: string, kind: string, extra: Record<string, unknown> = {}) { this.emit("all", "feed", { text, kind, ...extra }); this.dirty = true; }
-  private other(slot: number) { return this.players[slot === 0 ? 1 : 0]; }
+  private other(slot: number) { return this.players.find((p) => p && p.slot !== slot) ?? null; }
   balance(p: PlayerRecord) { return Math.max(0, p.earned - p.spent - p.lost); }
   finishBonusFor(rank: number) { return RACE.FINISH_BONUS[rank - 1] ?? 0; }
   liveScore(p: PlayerRecord) { return this.balance(p) + (p.finished && p.finishRank ? this.finishBonusFor(p.finishRank) : 0); }
   effectivePrank(p: PlayerRecord) { return minPrank(this.prankLevel, p.prank); }
-  playerBySlot(slot: number) { return slot === 0 || slot === 1 ? this.players[slot] : null; }
+  playerBySlot(slot: number) { return Number.isInteger(slot) && slot >= 0 && slot < RACE.MAX_PLAYERS ? this.players[slot] : null; }
   playerByToken(token: string): PlayerRecord | null {
     if (!token) return null;
     for (const p of this.players) if (p && p.token === token) return p;
@@ -181,14 +182,18 @@ export class RaceRoom {
       this.dirty = true;
       return { ok: true, slot: existing.slot, token: existing.token, resumed: true };
     }
-    if (this.phase !== "lobby") return { ok: false, reason: "in_progress", message: "A race is already running. Only the two phones that joined can reconnect." };
+    if (this.phase !== "lobby") return { ok: false, reason: "in_progress", message: "A race is already running. Only phones that joined can reconnect." };
     let name = cleanName(rawName);
     if (!name) return { ok: false, reason: "bad_name", message: "Please enter a nickname (letters and numbers)." };
     if (!isClass(rawCls)) return { ok: false, reason: "bad_class", message: "Pick a hero first." };
-    const slot = this.players[0] ? (this.players[1] ? -1 : 1) : 0;
-    if (slot < 0) return { ok: false, reason: "full", message: "This room already has two players." };
-    const mate = this.other(slot);
-    if (mate && mate.name.toLowerCase() === name.toLowerCase()) name = (name.slice(0, RACE.NAME_MAX - 2) + " 2").trim();
+    const slot = this.players.slice(0, this.playerLimit).findIndex((p) => !p);
+    if (slot < 0) return { ok: false, reason: "full", message: "This room is full." };
+    const original = name;
+    let suffix = 2;
+    while (this.players.some((p) => p?.name.toLowerCase() === name.toLowerCase())) {
+      const ending = ` ${suffix++}`;
+      name = original.slice(0, RACE.NAME_MAX - ending.length) + ending;
+    }
     const p: PlayerRecord = {
       slot, name, cls: rawCls, token: randomToken(this.rng), lastSeen: now, connected: true, disconnectedAt: null,
       ready: false, rematch: false, prank: "full", earned: 0, spent: 0, lost: 0, keys: new Set(), counts: {}, objectivesDone: new Set(),
@@ -214,8 +219,13 @@ export class RaceRoom {
     return true;
   }
 
-  setHostSettings(s: { language?: unknown; prankLevel?: unknown }): boolean {
+  setHostSettings(s: { language?: unknown; prankLevel?: unknown; playerLimit?: unknown }): boolean {
     if (this.phase !== "lobby") return false;
+    if (s.playerLimit !== undefined) {
+      const n = Number(s.playerLimit);
+      if (!Number.isInteger(n) || n < 2 || n > RACE.MAX_PLAYERS || this.players.slice(n).some(Boolean)) return false;
+      this.playerLimit = n; this.autoStartLeft = null;
+    }
     if (isLanguage(s.language)) this.language = s.language;
     if (isPrankLevel(s.prankLevel)) this.prankLevel = s.prankLevel;
     this.dirty = true;
@@ -239,7 +249,7 @@ export class RaceRoom {
     if (this.phase === "results") {
       p.rematch = v; this.dirty = true;
       const present = this.players.filter((x): x is PlayerRecord => !!x);
-      if (present.length === 2 && present.every((x) => x.rematch)) this.resetToLobby(true);
+      if (present.length >= 2 && present.every((x) => x.rematch)) this.resetToLobby(true);
       return true;
     }
     return false;
@@ -264,7 +274,7 @@ export class RaceRoom {
   // ---------------------------------------------------------------- match lifecycle
   private startCountdown() {
     const ps = this.players.filter((p): p is PlayerRecord => !!p);
-    if (ps.length !== 2) return;
+    if (ps.length !== this.playerLimit) return;
     this.matchNo++;
     this.seed = Math.floor(this.rng() * 2 ** 31);
     this.t = 0; this.countdownLeft = RACE.COUNTDOWN_MS; this.pause = null; this.firstFinishT = null; this.results = null; this.autoStartLeft = null;
@@ -284,7 +294,7 @@ export class RaceRoom {
   forceStart(): boolean {
     if (this.phase !== "lobby") return false;
     const ps = this.players.filter((p): p is PlayerRecord => !!p);
-    if (ps.length !== 2 || !ps.every((p) => p.connected)) return false;
+    if (ps.length !== this.playerLimit || !ps.every((p) => p.connected)) return false;
     this.startCountdown();
     return true;
   }
@@ -310,8 +320,8 @@ export class RaceRoom {
     });
     const order = [...rows].sort((a, b) => b.total - a.total || (a.finishTimeMs ?? Infinity) - (b.finishTimeMs ?? Infinity));
     let draw = false;
-    if (order.length === 2 && order[0].total === order[1].total && (order[0].finishTimeMs ?? Infinity) === (order[1].finishTimeMs ?? Infinity)) draw = true;
-    order.forEach((r, i) => { r.rank = draw ? 1 : i + 1; });
+    if (order.length >= 2 && order[0].total === order[1].total && (order[0].finishTimeMs ?? Infinity) === (order[1].finishTimeMs ?? Infinity)) draw = true;
+    order.forEach((r, i) => { r.rank = i > 0 && r.total === order[i - 1].total && (r.finishTimeMs ?? Infinity) === (order[i - 1].finishTimeMs ?? Infinity) ? order[i - 1].rank : i + 1; });
     this.results = { reason, durationMs: Math.round(this.t), players: rows, winnerSlot: draw || !order.length ? null : order[0].slot, draw };
     this.phase = "results"; this.pause = null; this.autoStartLeft = null;
     for (const p of ps) p.input = emptyInput();
@@ -357,8 +367,7 @@ export class RaceRoom {
   }
 
   isTrailing(p: PlayerRecord) {
-    const o = this.other(p.slot);
-    return !!o && !o.forfeited && !p.finished && o.best - p.best > RACE.CATCHUP_GAP;
+    return !p.finished && this.players.some((o) => !!o && o.slot !== p.slot && !o.forfeited && o.best - p.best > RACE.CATCHUP_GAP);
   }
 
   private bumpObjective(p: PlayerRecord, kind: string) {
@@ -437,8 +446,7 @@ export class RaceRoom {
         this.feed(`${p.name} finished #${rank}! (+${bonus})`, "finish");
         if (rank === 1) {
           this.firstFinishT = this.t;
-          const o = this.other(p.slot);
-          if (o && !o.finished && !o.forfeited) this.feed(`${o.name} has ${Math.round(RACE.FINISH_GRACE_MS / 1000)} s to finish. No more pranks on them.`, "info");
+          this.feed(`Remaining runners have ${Math.round(RACE.FINISH_GRACE_MS / 1000)} s to finish.`, "info");
         }
         accepted++;
         this.dirty = true;
@@ -451,7 +459,7 @@ export class RaceRoom {
   // ---------------------------------------------------------------- mischief menu
   private fail(reason: string, message: string, retryMs?: number): BuyResult { return { ok: false, reason, message, retryMs }; }
 
-  buy(slot: number, rawKind: unknown, rawReq: unknown, now: number): BuyResult {
+  buy(slot: number, rawKind: unknown, rawReq: unknown, now: number, targetSlot?: unknown): BuyResult {
     const p = this.playerBySlot(slot);
     if (!p) return this.fail("no_player", "Unknown player.");
     this.touchPlayer(p, now);
@@ -459,18 +467,18 @@ export class RaceRoom {
     if (!reqId) return this.fail("bad_request", "Missing request id.");
     const dup = p.reqs.get(reqId);
     if (dup) return dup; // idempotent: a retry or double tap returns the first answer and never charges twice
-    const res = this.buyInner(p, rawKind);
+    const res = this.buyInner(p, rawKind, targetSlot);
     p.reqs.set(reqId, res);
     if (p.reqs.size > 40) p.reqs.delete(p.reqs.keys().next().value as string);
     return res;
   }
 
-  private buyInner(p: PlayerRecord, rawKind: unknown): BuyResult {
+  private buyInner(p: PlayerRecord, rawKind: unknown, targetSlot?: unknown): BuyResult {
     if (!isPowerKind(rawKind)) return this.fail("bad_request", "Unknown mischief.");
     const def = POWERS[rawKind];
     if (this.phase !== "playing") return this.fail("not_playing", "The race is not running.");
     if (this.pause) return this.fail("paused", "The race is paused.");
-    if (p.finished) return this.fail("finished", "You finished! Fair-finish rule: nobody can prank a runner once the other player is home, so your pepernoten are safe.");
+    if (p.finished) return this.fail("finished", "You finished! Finished players cannot send or receive pranks.");
     if (p.forfeited) return this.fail("forfeited", "You left the race.");
     const readyIn = (p.readyAt[def.kind] ?? 0) - this.t;
     if (readyIn > 0) return this.fail("cooldown", `${def.nl} is recharging.`, readyIn);
@@ -495,7 +503,10 @@ export class RaceRoom {
     }
 
     // sabotage
-    const v = this.other(p.slot);
+    const rivals = this.players.filter((x): x is PlayerRecord => !!x && x.slot !== p.slot);
+    if (targetSlot === undefined && rivals.length > 1) return this.fail("choose_target", "Choose a rival first.");
+    const v = targetSlot === undefined ? this.other(p.slot) : typeof targetSlot === "number" ? this.playerBySlot(targetSlot) : null;
+    if (v?.slot === p.slot) return this.fail("no_target", "Choose a rival, not yourself.");
     if (!v) return this.fail("no_target", "No rival to prank.");
     if (v.finished) return this.fail("target_finished", `${v.name} already finished.`);
     if (v.forfeited || !v.connected) return this.fail("target_away", `${v.name} is away.`);
@@ -561,7 +572,7 @@ export class RaceRoom {
         if (p && !p.connected && p.disconnectedAt !== null && now - p.disconnectedAt > RACE.LOBBY_SEAT_FREE_MS) { this.players[p.slot] = null; this.autoStartLeft = null; this.feed(`${p.name}'s seat was freed`, "info"); }
       }
       const ps = this.players.filter((p): p is PlayerRecord => !!p);
-      const go = ps.length === 2 && ps.every((p) => p.ready && p.connected) && this.hostConnected;
+      const go = ps.length === this.playerLimit && ps.every((p) => p.ready && p.connected) && this.hostConnected;
       if (go) {
         this.autoStartLeft = this.autoStartLeft === null ? RACE.AUTO_START_MS : this.autoStartLeft - dt;
         this.dirty = true;
@@ -618,7 +629,7 @@ export class RaceRoom {
   view(now: number) {
     const left = (ts: number) => Math.max(0, Math.round(ts - this.t));
     return {
-      code: this.code, phase: this.phase, language: this.language, prankLevel: this.prankLevel, matchNo: this.matchNo, seed: this.seed,
+      code: this.code, playerLimit: this.playerLimit, phase: this.phase, language: this.language, prankLevel: this.prankLevel, matchNo: this.matchNo, seed: this.seed,
       elapsedMs: Math.round(this.t), capMs: RACE.MATCH_CAP_MS,
       countdownMs: this.phase === "countdown" ? Math.max(0, Math.round(this.countdownLeft)) : null,
       autoStartMs: this.autoStartLeft === null ? null : Math.max(0, Math.round(this.autoStartLeft)),

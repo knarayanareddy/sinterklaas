@@ -9,10 +9,10 @@ import { EARN, OBJECTIVES, RACE } from "@/lib/race/config";
 interface Session { code: string; hostToken: string; joinUrl: string; baseUrl: string; baseUrlSource: string; warnings: string[]; lanIps: string[] }
 interface Mixer { music: number; sfx: number; voice: number; mm: boolean; ms: boolean; mv: boolean }
 const DEFAULT_MIXER: Mixer = { music: 0.5, sfx: 0.7, voice: 1, mm: false, ms: false, mv: false };
-const SLOT_COLOR = ["#ff7a45", "#3fb6ff"];
+const SLOT_COLOR = ["#ff7a45", "#3fb6ff", "#a98bff", "#60d394"];
 const REASONS: Record<string, string> = {
-  all_finished: "Both players made it to the boat.", grace_expired: "Time ran out for the second runner.", time_cap: "The 7-minute cap was reached.",
-  forfeit: "A player left the race.", aborted: "The TV reconnected mid-race, so the match was closed.", host_lost: "The TV disappeared for too long.", abandoned: "Both players left.",
+  all_finished: "All players made it to the boat.", grace_expired: "Time ran out for the remaining runners.", time_cap: "The 7-minute cap was reached.",
+  forfeit: "A player left the race.", aborted: "The TV reconnected mid-race, so the match was closed.", host_lost: "The TV disappeared for too long.", abandoned: "All players left.",
 };
 
 const PGx = (): any => (window as any).PG;
@@ -45,12 +45,11 @@ export default function TvClient() {
   const [showHow, setShowHow] = useState(true);
   const [qr, setQr] = useState("");
   const [baseDraft, setBaseDraft] = useState("");
-  const [laneReady, setLaneReady] = useState([false, false]);
+  const [laneReady, setLaneReady] = useState([false, false, false, false]);
   const [error, setError] = useState("");
 
-  const lane0 = useRef<HTMLIFrameElement>(null);
-  const lane1 = useRef<HTMLIFrameElement>(null);
-  const lanes = useCallback(() => [lane0.current, lane1.current], []);
+  const laneRefs = useRef<(HTMLIFrameElement | null)[]>([null, null, null, null]);
+  const lanes = useCallback(() => laneRefs.current, []);
   const sessionRef = useRef<Session | null>(null);
   const viewRef = useRef<RoomView | null>(null);
   const simMatch = useRef(0);
@@ -155,10 +154,10 @@ export default function TvClient() {
             speak("a_countdown");
           } else if (d.phase === "playing") {
             for (const i of d.inputs ?? []) lane(i.slot)?.rebase(i.s);
-            for (const s of [0, 1]) lane(s)?.setPhase("playing", {});
+            for (const s of [0, 1, 2, 3]) lane(s)?.setPhase("playing", {});
             PGx().audio.sfx("go"); speak("a_go");
           } else if (d.phase === "results") {
-            for (const s of [0, 1]) lane(s)?.setPhase("over", {});
+            for (const s of [0, 1, 2, 3]) lane(s)?.setPhase("over", {});
           }
         },
         fx: (d: any) => {
@@ -287,17 +286,18 @@ export default function TvClient() {
   const phase = view?.phase ?? "lobby";
   const inRace = phase === "countdown" || phase === "playing";
   const showLanes = inRace || phase === "results";
-  const players = view?.players ?? [null, null];
+  const players = view?.players ?? [null, null, null, null];
+  const playerLimit = view?.playerLimit ?? 2;
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[radial-gradient(ellipse_at_top,#2d1458,#0d0720_70%)] text-white select-none" onPointerDown={unlockAudio}>
       {/* Lane iframes stay mounted so scripts are loaded before the match; hidden in the lobby. */}
-      <div className={showLanes ? "mx-auto grid w-full max-w-[1920px] grid-cols-2 gap-4 px-4 pt-3" : "pointer-events-none fixed -left-[4000px] top-0 grid w-[1800px] grid-cols-2 gap-4"}>
-        {[0, 1].map((i) => (
-          <div key={i}>
+      <div className={showLanes ? `mx-auto grid w-full grid-cols-2 gap-2 px-2 pt-2 ${playerLimit > 2 ? "max-w-[min(100vw,145vh)]" : "max-w-[1920px]"}` : "pointer-events-none fixed -left-[4000px] top-0 grid w-[1800px] grid-cols-2 gap-4"}>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={i >= playerLimit ? "hidden" : ""}>
             {showLanes && <PlayerPanel p={players[i] ?? null} slot={i} view={view!} />}
             <div className="relative aspect-video w-full overflow-hidden rounded-2xl border-4 bg-black shadow-2xl" style={{ borderColor: SLOT_COLOR[i] }}>
-              <iframe ref={i === 0 ? lane0 : lane1} src={`/game/race.html?lane=${i}`} title={`Lane ${i + 1}`} className="h-full w-full border-0" onLoad={() => setLaneReady((l) => l.map((x, j) => (j === i ? true : x)))} />
+              <iframe ref={(el) => { laneRefs.current[i] = el; }} src={`/game/race.html?lane=${i}`} title={`Lane ${i + 1}`} className="h-full w-full border-0" onLoad={() => setLaneReady((l) => l.map((x, j) => (j === i ? true : x)))} />
             </div>
           </div>
         ))}
@@ -316,7 +316,7 @@ export default function TvClient() {
           <div className="mx-auto mt-3 max-w-[1920px] px-4"><RaceTrack view={view} /></div>
           <div className="mx-auto mt-2 flex max-w-[1920px] items-center gap-3 px-4 text-lg">
             <span className="rounded-lg bg-white/10 px-3 py-1 font-mono text-xl">⏱ {fmtTime(view.elapsedMs)}</span>
-            {view.graceLeftMs !== null && <span className="rounded-lg bg-amber-500/80 px-3 py-1 font-bold">⏳ Last runner has {fmtTime(view.graceLeftMs)} to finish. No more pranks on them.</span>}
+            {view.graceLeftMs !== null && <span className="rounded-lg bg-amber-500/80 px-3 py-1 font-bold">⏳ Remaining runners have {fmtTime(view.graceLeftMs)} to finish. Finished players cannot prank.</span>}
             <div className="flex flex-1 flex-wrap justify-end gap-2 overflow-hidden">
               {feed.slice(-3).map((f) => (<span key={f.id} className={`rounded-full px-3 py-1 text-base ${f.kind === "sabotage" ? "bg-red-600/70" : f.kind === "blocked" || f.kind === "defence" ? "bg-sky-600/70" : f.kind === "finish" || f.kind === "objective" ? "bg-emerald-600/70" : "bg-white/15"}`}>{f.text}</span>))}
             </div>
@@ -395,7 +395,7 @@ function RaceTrack({ view }: { view: RoomView }) {
       {marks.map((m) => <div key={m} className="absolute top-1/2 h-6 w-1 -translate-y-1/2 bg-white/40" style={{ left: `calc(2rem + (100% - 4rem) * ${m})` }} />)}
       <div className="absolute right-2 top-1/2 -translate-y-1/2 text-4xl">🏁</div>
       {view.players.map((p, i) => p && (
-        <div key={i} className="absolute top-1/2 -translate-y-1/2 transition-[left] duration-300 ease-linear" style={{ left: `calc(2rem + (100% - 4rem) * ${p.finished ? 1 : p.progress} - 22px)`, top: i === 0 ? "30%" : "70%" }}>
+        <div key={i} className="absolute top-1/2 -translate-y-1/2 transition-[left] duration-300 ease-linear" style={{ left: `calc(2rem + (100% - 4rem) * ${p.finished ? 1 : p.progress} - 22px)`, top: `${15 + i * 23}%` }}>
           <div className="flex h-11 w-11 items-center justify-center rounded-full border-4 text-2xl shadow-lg" style={{ borderColor: SLOT_COLOR[i], background: "#1b1030" }}>{CLASS_INFO[p.cls]?.icon}</div>
           <div className="absolute left-12 top-1 whitespace-nowrap text-sm font-bold" style={{ color: SLOT_COLOR[i] }}>{p.name} {Math.round((p.finished ? 1 : p.progress) * 100)}%</div>
         </div>
@@ -422,13 +422,15 @@ function Lobby(props: any) {
   };
 
   const { session, view, qr, stream, mixer, applyMixer, tts, neural, setNeural, voiceModel, setVoiceModel, voiceStatus, setTts, setVoiceStatus, baseDraft, setBaseDraft, applyBase, hostAct, showHow, setShowHow, lanesReady, speak } = props;
-  const players = (view?.players ?? [null, null]) as (PlayerView | null)[];
-  const bothReady = players.every((p) => p?.ready);
+  const players = (view?.players ?? [null, null, null, null]) as (PlayerView | null)[];
+  const limit = view?.playerLimit ?? 2;
+  const participating = players.slice(0, limit);
+  const bothReady = participating.every((p) => p?.ready);
   return (
     <div className="relative z-20 mx-auto grid min-h-screen max-w-[1800px] grid-cols-[minmax(420px,34%)_1fr] gap-8 p-8">
       <div className="flex flex-col items-center">
         <h1 className="text-center text-5xl font-black leading-tight text-amber-300">🎅 Pakjesrace</h1>
-        <p className="text-center text-xl text-violet-200">Two phones. One TV. Zero mercy (a little mercy).</p>
+        <p className="text-center text-xl text-violet-200">Up to four phones. One TV. Plenty of mischief.</p>
         <div className="mt-6 rounded-3xl bg-white p-4 shadow-[0_0_60px_#ffcf3a55]">
           {qr ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={qr} alt="QR code to join" className="h-[min(38vh,380px)] w-[min(38vh,380px)]" /> : <div className="h-[300px] w-[300px]" />}
         </div>
@@ -447,7 +449,7 @@ function Lobby(props: any) {
 
       <div className="flex flex-col gap-5">
         <div className="grid grid-cols-2 gap-5">
-          {[0, 1].map((i) => {
+          {Array.from({length: limit}, (_, i) => i).map((i) => {
             const p = players[i];
             return (
               <div key={i} className="rounded-3xl border-4 p-5" style={{ borderColor: p ? SLOT_COLOR[i] : "#ffffff30", background: p ? SLOT_COLOR[i] + "22" : "#ffffff08" }}>
@@ -470,14 +472,17 @@ function Lobby(props: any) {
 
         <div className="rounded-2xl bg-black/40 p-4 text-center text-2xl">
           {view?.autoStartMs != null ? <b className="text-amber-300">Starting in {Math.ceil(view.autoStartMs / 1000)}…</b>
-            : players.filter(Boolean).length < 2 ? "Waiting for two players to scan the QR code"
-            : bothReady ? "Starting…" : "Both players tap READY on their phone"}
-          {players.filter(Boolean).length === 2 && !bothReady && <button className="ml-4 rounded-xl bg-amber-400 px-5 py-2 text-lg font-bold text-black" onClick={() => hostAct("start")}>Start anyway (Enter)</button>}
+            : participating.filter(Boolean).length < limit ? `Waiting for ${limit} players to scan the QR code`
+            : bothReady ? "Starting…" : "All players tap READY on their phone"}
+          {participating.filter(Boolean).length === limit && !bothReady && <button className="ml-4 rounded-xl bg-amber-400 px-5 py-2 text-lg font-bold text-black" onClick={() => hostAct("start")}>Start anyway (Enter)</button>}
           {!lanesReady && <div className="text-base text-white/60">Loading the game…</div>}
         </div>
 
         <div className="grid grid-cols-2 gap-5">
           <div className="rounded-2xl bg-white/10 p-4">
+            <div className="mb-2 text-xl font-bold">👥 Players</div>
+            <div className="mb-3 flex gap-2">{[2, 3, 4].map((n) => <button key={n} onClick={() => hostAct("settings", { playerLimit: n })} className={`rounded-lg px-4 py-2 font-bold ${limit === n ? "bg-amber-400 text-black" : "bg-white/20"}`}>{n}</button>)}</div>
+            <p className="mb-3 text-sm text-white/70">Choose player count before everyone joins. Remove occupied seats before lowering it.</p>
             <div className="mb-2 text-xl font-bold">🗣️ Language</div>
             <Seg value={view?.language ?? "family"} opts={[["family", "Familie (clean)"], ["spicy", "Amsterdams (spicy 🌶️)"]]} onChange={(v) => hostAct("settings", { language: v, prankLevel: view?.prankLevel })} />
             <div className="mb-2 mt-4 text-xl font-bold">😈 Pranks allowed</div>
@@ -521,8 +526,8 @@ function Lobby(props: any) {
             <div className="mt-2 grid grid-cols-2 gap-x-8 gap-y-1 text-lg leading-snug">
               <p>🌰 <b>Earn pepernoten:</b> pepernoot +{EARN.coin}, gift +{EARN.gift}, secret gift +{EARN.secret}, waffle iron +{EARN.wafel}, enemies +2 to +4, defuse a bomb +{EARN.defuse}, objectives +15 to +20.</p>
               <p>😈 <b>Spend them on mischief</b> (phone): every pepernoot spent is gone from your final score. Shields block pranks but cost too.</p>
-              <p>🏁 <b>Finish bonus:</b> 1st home +{RACE.FINISH_BONUS[0]}, 2nd +{RACE.FINISH_BONUS[1]}. Not finished: up to +{RACE.DNF_PROGRESS_CREDIT} for distance run.</p>
-              <p>⚖️ <b>Fair play:</b> after the first finisher, the other has {RACE.FINISH_GRACE_MS / 1000}s and can’t be pranked. Knocked out = −{RACE.KO_PENALTY} 🌰 and a checkpoint respawn. 25% behind? Earn ×{RACE.CATCHUP_MULT}.</p>
+              <p>🏁 <b>Finish bonus:</b> 1st +{RACE.FINISH_BONUS[0]}, 2nd +{RACE.FINISH_BONUS[1]}, 3rd +{RACE.FINISH_BONUS[2]}, 4th +{RACE.FINISH_BONUS[3]}. Not finished: up to +{RACE.DNF_PROGRESS_CREDIT} for distance run.</p>
+              <p>⚖️ <b>Fair play:</b> after the first finisher, the remaining players have {RACE.FINISH_GRACE_MS / 1000}s. Finished players cannot send or receive pranks. Knocked out = −{RACE.KO_PENALTY} 🌰 and a checkpoint respawn. 25% behind? Earn ×{RACE.CATCHUP_MULT}.</p>
               <p>📶 <b>Phone drops?</b> The race pauses {RACE.DISCONNECT_PAUSE_MS / 1000}s for them to come back, then their score is locked.</p>
               <p>🥇 <b>Winner = highest final score</b> = pepernoten left + finish bonus (+ distance credit).</p>
             </div>
@@ -541,7 +546,7 @@ function Seg({ value, opts, onChange }: { value: string; opts: [string, string][
 function Results({ view, hostAct, newRoom }: { view: RoomView; hostAct: (t: string) => any; newRoom: () => void }) {
   const res = view.results!;
   const winner = res.winnerSlot !== null ? res.players.find((p) => p.slot === res.winnerSlot) : null;
-  const votes = view.players.map((p) => p?.rematch);
+  const votes = view.players.filter(Boolean).map((p) => p?.rematch);
   return (
     <div className="fixed inset-0 z-30 overflow-auto bg-[#0d0720]/95 p-8">
       <div className="mx-auto max-w-5xl text-center">
@@ -551,7 +556,7 @@ function Results({ view, hostAct, newRoom }: { view: RoomView; hostAct: (t: stri
         <div className="mt-8 grid grid-cols-2 gap-6">
           {res.players.map((r) => (
             <div key={r.slot} className="rounded-3xl border-4 p-6 text-left" style={{ borderColor: SLOT_COLOR[r.slot], background: SLOT_COLOR[r.slot] + "22" }}>
-              <div className="flex items-center justify-between"><div className="text-3xl font-black">{CLASS_INFO[r.cls]?.icon} {r.name}</div><div className="text-2xl">{r.rank === 1 && !res.draw ? "🥇" : res.draw ? "🤝" : "🥈"}</div></div>
+              <div className="flex items-center justify-between"><div className="text-3xl font-black">{CLASS_INFO[r.cls]?.icon} {r.name}</div><div className="text-2xl">{r.rank === 1 && res.draw ? "🤝" : (["🥇", "🥈", "🥉"][r.rank - 1] ?? `#${r.rank}`)}</div></div>
               <table className="mt-4 w-full text-xl">
                 <tbody>
                   <Row l="🌰 Earned" v={`+${r.earned}`} /><Row l="😈 Spent on mischief" v={`−${r.spent}`} /><Row l="💫 Knock-out losses" v={`−${r.lost}`} />
@@ -564,7 +569,7 @@ function Results({ view, hostAct, newRoom }: { view: RoomView; hostAct: (t: stri
           ))}
         </div>
         <div className="mt-8 flex flex-col items-center gap-3">
-          <p className="text-2xl">Rematch? Both players tap <b className="text-amber-300">Rematch</b> on their phone {votes.map((v, i) => <span key={i}>{v ? "✅" : "⬜"} </span>)}</p>
+          <p className="text-2xl">Rematch? All players tap <b className="text-amber-300">Rematch</b> on their phone {votes.map((v, i) => <span key={i}>{v ? "✅" : "⬜"} </span>)}</p>
           <div className="flex gap-4">
             <button onClick={() => hostAct("rematch")} className="rounded-2xl bg-amber-400 px-8 py-4 text-2xl font-black text-black">🔁 Back to lobby</button>
             <button onClick={newRoom} className="rounded-2xl bg-white/20 px-8 py-4 text-2xl font-bold">🆕 New room (new players)</button>
